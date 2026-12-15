@@ -123,17 +123,16 @@ fun MermaidDiagram(
                         .fillMaxWidth()
                         .height(DIAGRAM_PREVIEW_HEIGHT)
                 ) {
+                    Image(
+                        painter = painter,
+                        contentDescription = "Mermaid diagram",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp)
+                    )
                     when (painter.state) {
-                        is AsyncImagePainter.State.Success -> {
-                            Image(
-                                painter = painter,
-                                contentDescription = "Mermaid diagram",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(12.dp)
-                            )
-                        }
+                        is AsyncImagePainter.State.Success -> Unit
                         is AsyncImagePainter.State.Error -> {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
