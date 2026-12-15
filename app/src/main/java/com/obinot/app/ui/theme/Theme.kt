@@ -17,8 +17,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.materialkolor.DynamicMaterialExpressiveTheme
 import com.materialkolor.PaletteStyle
+import com.materialkolor.material3.DynamicMaterialExpressiveTheme
 
 private val ExpressiveShapes = Shapes(
     small = RoundedCornerShape(16.dp),

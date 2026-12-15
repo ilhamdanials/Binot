@@ -5,6 +5,7 @@ on:
   push:
     tags:
       - 'v*.*.*'
+  workflow_dispatch:
 
 # Allow only one concurrent release build to avoid colliding on tag/state
 concurrency:
@@ -15,6 +16,7 @@ jobs:
   build:
     name: Build Signed APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write   # required to create the GitHub Release
     steps:
@@ -26,12 +28,37 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: gradle
+
+      - name: Set up Rust (Android targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/obinot-diagrams -> target
+
+      - name: Install cargo-ndk
+        run: |
+          if ! command -v cargo-ndk >/dev/null 2>&1; then
+            cargo install cargo-ndk --version 4.1.2
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Configure Android NDK
+        run: |
+          if [ -d "$ANDROID_HOME/ndk" ]; then
+            NDK=$(ls -d "$ANDROID_HOME/ndk"/* | sort -V | tail -n1)
+            echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+            echo "ANDROID_NDK_ROOT=$NDK" >> "$GITHUB_ENV"
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.7.1'
+          cache-read-only: false
 
       - name: Create debug keystore
         # Used as a fallback if no upload keystore secrets are configured.
@@ -60,7 +87,13 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle assembleRelease --no-daemon
+        run: |
+          gradle assembleRelease \
+            --no-daemon \
+            --build-cache \
+            --configuration-cache \
+            --parallel \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:+UseParallelGC"
 
       - name: Locate and rename APK
         id: locate

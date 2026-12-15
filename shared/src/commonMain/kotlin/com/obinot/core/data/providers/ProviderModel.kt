@@ -1,4 +1,4 @@
-package com.obinot.app.data.providers
+package com.obinot.core.data.providers
 
 /**
  * Un modelo concreto ofrecido por un provider.

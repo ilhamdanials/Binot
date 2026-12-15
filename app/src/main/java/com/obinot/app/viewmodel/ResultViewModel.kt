@@ -13,9 +13,9 @@ import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
-import com.obinot.app.data.providers.ProviderCapability
+import com.obinot.core.data.providers.ProviderCapability
 import com.obinot.app.data.providers.ProviderRouter
-import com.obinot.app.data.TextChunker
+import com.obinot.core.data.TextChunker
 import com.obinot.app.utils.AudioCompressor
 import com.obinot.app.utils.AudioRecorderManager
 import com.obinot.app.utils.ImportExportHelper
@@ -141,6 +141,20 @@ class ResultViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = 0
+    )
+
+    /** Toggle de imágenes relacionadas (Wikipedia) al final del resumen. */
+    val noteImagesEnabled: StateFlow<Boolean> = settingsRepository.noteImagesEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    /** Idioma de la app para elegir la edición de Wikipedia. */
+    val appLanguage: StateFlow<String> = settingsRepository.appLanguageFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "device"
     )
 
     private val _explainResult = MutableStateFlow<String?>(null)
@@ -443,6 +457,15 @@ class ResultViewModel(
         }
     }
 
+    fun updateNoteEmoji(noteId: Int, emoji: String?) {
+        val cleaned = emoji?.trim()?.takeIf { it.isNotEmpty() }
+        val current = _note.value
+        if (current != null && current.id == noteId) {
+            _note.value = current.copy(emoji = cleaned)
+        }
+        viewModelScope.launch { noteRepository.updateNoteEmoji(noteId, cleaned) }
+    }
+
     fun restoreRawText() {
         val currentNote = _note.value ?: return
         if (currentNote.summary == null) return
@@ -548,7 +571,12 @@ class ResultViewModel(
             while (_isPlaying.value) {
                 mediaPlayer?.let {
                     if (it.duration > 0) {
-                        _playbackProgress.value = it.currentPosition.toFloat() / it.duration.toFloat()
+                        val progress = it.currentPosition.toFloat() / it.duration.toFloat()
+                        // Solo emitimos cuando el cambio es visible (> 0.5%),
+                        // para no recomponer la UI diez veces por segundo.
+                        if (kotlin.math.abs(progress - _playbackProgress.value) >= 0.005f) {
+                            _playbackProgress.value = progress
+                        }
                     }
                 }
                 delay(100)

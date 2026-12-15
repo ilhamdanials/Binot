@@ -1,4 +1,4 @@
-package com.obinot.app.data
+package com.obinot.core.data
 
 import kotlin.math.ln
 

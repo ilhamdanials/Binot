@@ -7,7 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
-import com.obinot.app.data.providers.ProviderCapability
+import com.obinot.core.data.providers.ProviderCapability
 import com.obinot.app.data.providers.ProviderRouter
 import com.obinot.app.utils.AudioRecorderManager
 import com.obinot.app.utils.RecordingService

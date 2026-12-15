@@ -12,7 +12,7 @@
   if (themeBtn) themeBtn.addEventListener('click', function () {
     var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
     root.setAttribute('data-theme', next); store('obinot-theme', next);
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = next === 'light' ? '#fef7ff' : '#141218';
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = next === 'light' ? '#f8f7fb' : '#181522';
   });
 
   /* ---------------- Language (EN / ES) ---------------- */

@@ -86,4 +86,7 @@ interface NoteDao {
 
     @Query("UPDATE notes SET summary = null WHERE summary IS NOT NULL")
     suspend fun resetAllSummaries()
+
+    @Query("UPDATE notes SET emoji = :emoji WHERE id = :noteId")
+    suspend fun updateNoteEmoji(noteId: Int, emoji: String?)
 }

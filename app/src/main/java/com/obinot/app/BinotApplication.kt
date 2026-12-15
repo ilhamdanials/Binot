@@ -2,8 +2,12 @@ package com.obinot.app
 
 import android.app.Application
 import androidx.room.Room
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.decode.SvgDecoder
 import com.obinot.app.data.AppDatabase
 import com.obinot.app.data.LabelRepository
+import com.obinot.app.data.NoteImagesRepository
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
 import com.obinot.app.utils.AudioRecorderManager
@@ -12,14 +16,34 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
 
-class BinotApplication : Application() {
+class BinotApplication : Application(), ImageLoaderFactory {
 
     lateinit var container: AppContainer
 
     // Scope de aplicación, vive lo que dura el proceso. Se usa para migraciones
     // one-time que no deben bloquear el arranque de la UI.
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Coil global con User-Agent descriptivo: Wikimedia/Wikipedia puede
+     * rechazar el UA genérico de OkHttp en sus CDN de thumbnails.
+     */
+    override fun newImageLoader(): ImageLoader {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request().newBuilder()
+                    .header("User-Agent", NoteImagesRepository.USER_AGENT)
+                    .build()
+                chain.proceed(request)
+            }
+            .build()
+        return ImageLoader.Builder(this)
+            .components { add(SvgDecoder.Factory()) }
+            .callFactory { client }
+            .build()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -49,7 +73,8 @@ class AppContainer(private val application: Application) {
             AppDatabase.MIGRATION_6_7,
             AppDatabase.MIGRATION_7_8,
             AppDatabase.MIGRATION_8_9,
-            AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11
+            AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11,
+            AppDatabase.MIGRATION_11_12
         )
         .fallbackToDestructiveMigration(dropAllTables = true)
         .build()

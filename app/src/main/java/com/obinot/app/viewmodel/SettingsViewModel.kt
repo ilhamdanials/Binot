@@ -226,6 +226,12 @@ class SettingsViewModel(
         initialValue = true
     )
 
+    val noteImagesEnabled: StateFlow<Boolean> = settingsRepository.noteImagesEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
     private val _updateState = MutableStateFlow(UpdateState.Idle)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
@@ -374,6 +380,10 @@ class SettingsViewModel(
 
     fun saveAutoProcess(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.saveAutoProcess(enabled) }
+    }
+
+    fun saveNoteImagesEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.saveNoteImagesEnabled(enabled) }
     }
 
     fun applyAiPreferencesToAllNotes(onResult: (String) -> Unit) {

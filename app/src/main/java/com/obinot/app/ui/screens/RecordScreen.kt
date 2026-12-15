@@ -51,6 +51,8 @@ import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -77,8 +79,6 @@ import com.obinot.app.ui.components.bouncyClickable
 import com.obinot.app.ui.components.observeBouncyPress
 import com.obinot.app.viewmodel.RecordViewModel
 import com.obinot.app.ui.components.AudioWaveform
-import com.obinot.app.ui.theme.DuoCoralDark
-import com.obinot.app.ui.theme.DuoCoralLight
 import com.obinot.app.ui.theme.LocalIsDuoMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -500,7 +500,7 @@ fun RecordScreen(
                         },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Spacer(modifier = Modifier.height(safeTopMargin + 24.dp))
+                    Spacer(modifier = Modifier.height(safeTopMargin + 14.dp))
 
                     BoxWithConstraints(
                         modifier = Modifier
@@ -546,7 +546,7 @@ fun RecordScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(bottom = 176.dp)
+                                .padding(bottom = 168.dp)
                                 .alpha(topAlpha)
                                 .animateEnterExit(enter = slideInVertically { -50 } + fadeIn()),
                             horizontalAlignment = Alignment.Start
@@ -572,12 +572,13 @@ fun RecordScreen(
 
                             Spacer(modifier = Modifier.weight(1f))
 
-                            Box(
+                            BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(160.dp),
+                                    .height(148.dp),
                                 contentAlignment = Alignment.Center
                             ) {
+                                val useSingleRow = maxHeight < 114.dp
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = isRecording || isPaused,
                                     enter = fadeIn(tween(400)) + scaleIn(initialScale = 0.8f, animationSpec = spring(dampingRatio = 0.8f)),
@@ -595,10 +596,10 @@ fun RecordScreen(
                                     exit = fadeOut(tween(200)) + slideOutVertically(targetOffsetY = { 50 })
                                 ) {
                                     LazyHorizontalStaggeredGrid(
-                                        rows = StaggeredGridCells.Fixed(2),
+                                        rows = StaggeredGridCells.Fixed(if (useSingleRow) 1 else 2),
                                         modifier = Modifier.fillMaxSize(),
                                         horizontalItemSpacing = 12.dp,
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
                                         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 4.dp)
                                     ) {
                                         items(visibleNotes, key = { it.id }) { note ->
@@ -635,10 +636,10 @@ fun RecordScreen(
                                                             indication = null,
                                                             onClick = { onNoteClick(note.id) }
                                                         )
-                                                        .heightIn(min = 64.dp)
+                                                        .heightIn(min = 52.dp)
                                                         .padding(
-                                                            horizontal = (32.dp + randomPadding),
-                                                            vertical = 22.dp
+                                                            horizontal = (28.dp + randomPadding),
+                                                            vertical = 10.dp
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
@@ -1006,8 +1007,9 @@ fun RecordScreen(
                 }
             },
             confirmButton = {
-                FilledTonalButton(
+                BouncyButton(
                     onClick = { showLovePopup = false },
+                    colors = ButtonDefaults.filledTonalButtonColors(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.record_egg_close))
@@ -1167,8 +1169,8 @@ private fun RecordScreenGreetingBlock(
                 translationY = greetingOffset
             }
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            horizontalAlignment = Alignment.Start,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = horizontalPadding)
@@ -1181,23 +1183,23 @@ private fun RecordScreenGreetingBlock(
                 ProfileAvatar(
                     imagePath = profileAvatarPath,
                     userName = userName,
-                    size = 52.dp
+                    size = 68.dp
                 )
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = greetingText,
-                style = MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Start,
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .pointerInput(Unit) {
                         detectTapGestures(onTap = { onGreetingTap() })
                     }
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Surface(
             shape = CircleShape,
@@ -1207,7 +1209,7 @@ private fun RecordScreenGreetingBlock(
                 else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
             },
             modifier = Modifier
-                .padding(start = horizontalPadding, bottom = 16.dp)
+                .padding(start = horizontalPadding, bottom = 8.dp)
                 .graphicsLayer {
                     scaleX = timerPulseScale
                     scaleY = timerPulseScale
@@ -1493,8 +1495,8 @@ private fun M3ExpressiveBackground() {
     val isDuoMode = LocalIsDuoMode.current
     val secondaryColor = MaterialTheme.colorScheme.secondary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
-    val coralColor = if (isDark) DuoCoralDark else DuoCoralLight
-    val sparkleColor = if (isDuoMode) secondaryColor else MaterialTheme.colorScheme.primary
+    // Solo dos colores en el fondo (secondary + tertiary); sin acento coral.
+    val sparkleColors = listOf(secondaryColor, tertiaryColor)
 
     val blurEnabled = com.obinot.app.ui.components.LocalBlurEnabled.current
 
@@ -1512,7 +1514,6 @@ private fun M3ExpressiveBackground() {
         isDark -> 0.14f
         else -> 0.08f
     }
-    val coralAlpha = if (isDuoMode) (if (isDark) 0.22f else 0.12f) else 0f
 
     val infinite = rememberInfiniteTransition(label = "bg_drift")
     val phaseA by infinite.animateFloat(
@@ -1597,32 +1598,12 @@ private fun M3ExpressiveBackground() {
             radius = radiusB
         )
 
-        // Tercer glow (coral) solo en Duo Mode para dar más vida al fondo.
-        if (isDuoMode && coralAlpha > 0f) {
-            val cxC = w * 0.80f + kotlin.math.cos(phaseB * 0.85f) * (w * 0.16f)
-            val cyC = h * 0.52f + kotlin.math.sin(phaseA * 0.75f) * (h * 0.20f)
-            val radiusC = baseRadius * 0.85f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.0f to coralColor.copy(alpha = coralAlpha),
-                        0.55f to coralColor.copy(alpha = coralAlpha * 0.30f),
-                        1.0f to Color.Transparent
-                    ),
-                    center = Offset(cxC, cyC),
-                    radius = radiusC
-                ),
-                center = Offset(cxC, cyC),
-                radius = radiusC
-            )
-        }
-
         // Sparkles sutiles. Solo se activan con blur on, así apagar el blur
         // para performance también apaga el costo de las partículas.
         if (blurEnabled) {
             drawRecordSparkles(
-                color = sparkleColor,
-                count = if (isDuoMode) 42 else 30,
+                colors = sparkleColors,
+                count = 15,
                 timePhase = phaseA / (2 * Math.PI).toFloat()
             )
         }
@@ -1635,10 +1616,11 @@ private fun M3ExpressiveBackground() {
  * para que se sientan "vivas" sin distraer del gesto de grabar.
  */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRecordSparkles(
-    color: Color,
+    colors: List<Color>,
     count: Int,
     timePhase: Float
 ) {
+    if (colors.isEmpty()) return
     val w = size.width
     val h = size.height
     val rng = kotlin.random.Random(7)
@@ -1654,9 +1636,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRecordSparkles(
         val y = ((by + timePhase * drift * 0.6f) % 1f) * h
         val twinkle = (kotlin.math.sin((timePhase * twinkleSpeed + phase) * 2f * Math.PI.toFloat()) + 1f) * 0.5f
         val alpha = (0.08f + 0.24f * twinkle).coerceIn(0f, 0.32f)
+        val dotColor = colors[i % colors.size]
 
         drawCircle(
-            color = color.copy(alpha = alpha),
+            color = dotColor.copy(alpha = alpha),
             radius = baseRadius * (0.55f + rng.nextFloat() * 0.9f),
             center = Offset(x, y)
         )

@@ -136,7 +136,8 @@ fun FrostedModalBottomSheet(
             onDismissRequest = onDismissRequest,
             sheetState = sheetState,
             sheetGesturesEnabled = sheetGesturesEnabled,
-            containerColor = containerColor
+            containerColor = containerColor,
+            dragHandle = null
         ) {
             androidx.compose.foundation.layout.Column {
                 androidx.compose.foundation.layout.Box(
