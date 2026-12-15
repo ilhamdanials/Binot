@@ -39,6 +39,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddReaction
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
@@ -111,6 +113,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
@@ -140,6 +143,7 @@ import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyCapsule
 import com.obinot.app.ui.components.BouncyChip
 import com.obinot.app.ui.components.BouncyIconButton
+import com.obinot.app.ui.components.BouncySegmentedRow
 import com.obinot.app.ui.components.ChatSheet
 import com.obinot.app.ui.components.MarkdownText
 import com.obinot.app.ui.components.SummaryEditorSheet
@@ -225,6 +229,7 @@ fun ResultScreen(
     var showChatSheet by remember { mutableStateOf(false) }
     var showChatTooltip by remember { mutableStateOf(false) }
     var showSummaryEditor by remember { mutableStateOf(false) }
+    var showEmojiDialog by remember { mutableStateOf(false) }
 
     val aiChatTooltipShown by viewModel.aiChatTooltipShown.collectAsState()
 
@@ -627,37 +632,34 @@ fun ResultScreen(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                        onClick = { viewModel.saveReadingFont(0) },
-                        selected = selectedFont == FontFamily.SansSerif
-                    ) {
-                        Text(
-                            text = stringResource(R.string.result_font_sans),
-                            fontFamily = FontFamily.SansSerif
-                        )
-                    }
-                    SegmentedButton(
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                        onClick = { viewModel.saveReadingFont(1) },
-                        selected = selectedFont == FontFamily.Serif
-                    ) {
-                        Text(
-                            text = stringResource(R.string.result_font_serif),
-                            fontFamily = FontFamily.Serif
-                        )
-                    }
-                    SegmentedButton(
-                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                        onClick = { viewModel.saveReadingFont(2) },
-                        selected = selectedFont == FontFamily.Monospace
-                    ) {
-                        Text(
-                            text = stringResource(R.string.result_font_mono),
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
+                val selectedFontIndex = when (selectedFont) {
+                    FontFamily.Serif -> 1
+                    FontFamily.Monospace -> 2
+                    else -> 0
+                }
+                BouncySegmentedRow(
+                    selectedIndex = selectedFontIndex,
+                    onSelect = { viewModel.saveReadingFont(it) },
+                    count = 3,
+                    modifier = Modifier.fillMaxWidth()
+                ) { index, _ ->
+                    Text(
+                        text = stringResource(
+                            when (index) {
+                                1 -> R.string.result_font_serif
+                                2 -> R.string.result_font_mono
+                                else -> R.string.result_font_sans
+                            }
+                        ),
+                        fontFamily = when (index) {
+                            1 -> FontFamily.Serif
+                            2 -> FontFamily.Monospace
+                            else -> FontFamily.SansSerif
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -932,6 +934,26 @@ fun ResultScreen(
                         }
                     },
                     actions = {
+                        if (note != null && showContent) {
+                            val emoji = note!!.emoji
+                            BouncyIconButton(
+                                onClick = { showEmojiDialog = true },
+                                expandOnPress = 3.dp
+                            ) {
+                                if (!emoji.isNullOrBlank()) {
+                                    Text(
+                                        text = emoji,
+                                        fontSize = 22.sp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.AddReaction,
+                                        contentDescription = stringResource(R.string.note_emoji_add),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                         AnimatedVisibility(
                             visible = !isTitleFocused && showContent && note?.rawText != AudioRecorderManager.PENDING_TRANSCRIPTION,
                             enter = fadeIn() + scaleIn(),
@@ -1169,36 +1191,27 @@ fun ResultScreen(
                                         val hasRawText = note!!.rawText.isNotBlank()
                                             && note!!.rawText != AudioRecorderManager.PENDING_TRANSCRIPTION
                                         if (hasSummary && hasRawText && !isLoading && !isEditMode) {
-                                            SingleChoiceSegmentedButtonRow(
+                                            BouncySegmentedRow(
+                                                selectedIndex = if (forceTranscript) 1 else 0,
+                                                onSelect = { forceTranscript = it == 1 },
+                                                count = 2,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .padding(horizontal = 16.dp, vertical = 8.dp)
-                                            ) {
-                                                SegmentedButton(
-                                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                                                    onClick = { forceTranscript = false },
-                                                    selected = !forceTranscript,
-                                                    icon = {
-                                                        Icon(
-                                                            Icons.Default.AutoAwesome,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    },
-                                                    label = { Text(stringResource(R.string.result_tab_summary)) }
+                                            ) { index, _ ->
+                                                Icon(
+                                                    imageVector = if (index == 0) Icons.Default.AutoAwesome else Icons.Default.Description,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
                                                 )
-                                                SegmentedButton(
-                                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                                                    onClick = { forceTranscript = true },
-                                                    selected = forceTranscript,
-                                                    icon = {
-                                                        Icon(
-                                                            Icons.Default.Description,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    },
-                                                    label = { Text(stringResource(R.string.result_tab_transcript)) }
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = stringResource(
+                                                        if (index == 0) R.string.result_tab_summary else R.string.result_tab_transcript
+                                                    ),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                         }
@@ -1461,6 +1474,17 @@ fun ResultScreen(
     // ============================================================
     // DIALOGS & SHEETS
     // ============================================================
+
+    if (showEmojiDialog && note != null) {
+        NoteEmojiDialog(
+            currentEmoji = note!!.emoji,
+            onSave = { emoji ->
+                viewModel.updateNoteEmoji(note!!.id, emoji)
+                showEmojiDialog = false
+            },
+            onDismiss = { showEmojiDialog = false }
+        )
+    }
 
     if (showChatTooltip) {
         AlertDialog(
@@ -1813,6 +1837,92 @@ fun ResultScreen(
 }
 
 // ============================================================
+// NOTE EMOJI DIALOG
+// ============================================================
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun NoteEmojiDialog(
+    currentEmoji: String?,
+    onSave: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var input by remember(currentEmoji) { mutableStateOf(currentEmoji.orEmpty()) }
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(Unit) {
+        delay(120)
+        focusRequester.requestFocus()
+        keyboardController?.show()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.note_emoji_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text(stringResource(R.string.note_emoji_hint)) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                )
+                Text(
+                    text = stringResource(R.string.note_emoji_hint_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            BouncyButton(
+                onClick = { onSave(extractFirstGrapheme(input)) },
+                enabled = input.isNotBlank()
+            ) {
+                Text(stringResource(R.string.note_emoji_save))
+            }
+        },
+        dismissButton = {
+            Row {
+                if (!currentEmoji.isNullOrBlank() || input.isNotBlank()) {
+                    TextButton(onClick = { onSave(null) }) {
+                        Text(stringResource(R.string.note_emoji_clear))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        }
+    )
+}
+
+/** Extrae el primer grafema (emoji con modificadores/ZWJ incluidos) del input. */
+private fun extractFirstGrapheme(raw: String): String? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    return try {
+        val iterator = android.icu.text.BreakIterator.getCharacterInstance()
+        iterator.setText(trimmed)
+        val end = iterator.next()
+        if (end > 0) trimmed.substring(0, end).trim().ifBlank { null } else trimmed.take(1)
+    } catch (_: Exception) {
+        trimmed.take(1)
+    }
+}
+
+// ============================================================
 // HERO HEADER — metadata chips
 // ============================================================
 
@@ -1963,7 +2073,7 @@ private fun CompactAudioPlayer(
                     modifier = Modifier.size(22.dp)
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(14.dp))
             Box(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                 ExpressiveAudioBar(
                     progress = progress,
@@ -2419,7 +2529,7 @@ private fun ExpressiveAudioBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(48.dp)
             .onGloballyPositioned { coords ->
                 barWidthPx = coords.size.width
             }
@@ -2430,6 +2540,21 @@ private fun ExpressiveAudioBar(
                         onSeek(fraction)
                     }
                 }
+            }
+            .pointerInput(barWidthPx) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        if (barWidthPx > 0) {
+                            onSeek((offset.x / barWidthPx).coerceIn(0f, 1f))
+                        }
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        if (barWidthPx > 0) {
+                            onSeek((change.position.x / barWidthPx).coerceIn(0f, 1f))
+                        }
+                    }
+                )
             },
         contentAlignment = Alignment.Center
     ) {

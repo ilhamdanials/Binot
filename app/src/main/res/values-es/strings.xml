@@ -360,6 +360,12 @@
     <string name="result_phone_banner_button">Reanalizar con IA</string>
 
     <string name="result_section_labels">Etiquetas</string>
+    <string name="note_emoji_add">Agregar emoji</string>
+    <string name="note_emoji_title">Emoji de la nota</string>
+    <string name="note_emoji_hint">Escribí o elegí un emoji</string>
+    <string name="note_emoji_hint_desc">Solo se guarda el primer emoji.</string>
+    <string name="note_emoji_save">Guardar</string>
+    <string name="note_emoji_clear">Quitar</string>
     <string name="result_new_label_chip">Nueva etiqueta</string>
     <string name="result_no_labels_hint">Sin etiquetas. Creá una para organizar esta nota.</string>
     <string name="result_section_find_format">Buscar y formato</string>

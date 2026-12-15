@@ -42,5 +42,7 @@ data class NoteEntity(
     val chatHistory: String? = null,
     // Colores de texto por rol Material: JSON [{"text":"...","role":"primary"}]. Ver utils/ColorSpans.
     // El summary se guarda limpio (sin etiquetas); va en .binot y en el backup.
-    val colorSpans: String? = null
+    val colorSpans: String? = null,
+    // Emoji opcional elegido por el usuario para identificar la nota.
+    val emoji: String? = null
 )

@@ -34,4 +34,6 @@ class NoteRepository(private val noteDao: NoteDao) {
     suspend fun getNoteById(id: Int) = noteDao.getNoteById(id)
 
     suspend fun resetAllSummaries() = noteDao.resetAllSummaries()
+
+    suspend fun updateNoteEmoji(noteId: Int, emoji: String?) = noteDao.updateNoteEmoji(noteId, emoji)
 }

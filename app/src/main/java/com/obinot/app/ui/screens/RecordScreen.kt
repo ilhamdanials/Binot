@@ -51,6 +51,8 @@ import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -1006,8 +1008,9 @@ fun RecordScreen(
                 }
             },
             confirmButton = {
-                FilledTonalButton(
+                BouncyButton(
                     onClick = { showLovePopup = false },
+                    colors = ButtonDefaults.filledTonalButtonColors(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.record_egg_close))
@@ -1173,21 +1176,62 @@ private fun RecordScreenGreetingBlock(
                 .fillMaxWidth()
                 .padding(horizontal = horizontalPadding)
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .bouncyClickable(pressedScale = 0.94f) { onProfileClick() }
-            ) {
-                ProfileAvatar(
-                    imagePath = profileAvatarPath,
-                    userName = userName,
-                    size = 52.dp
-                )
+            Box(contentAlignment = Alignment.Center) {
+                if (isRecording) {
+                    val ringTransition = rememberInfiniteTransition(label = "avatar_recording_ring")
+                    val ringRotation by ringTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 360f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(1600, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "ringRotation"
+                    )
+                    val ringScale by ringTransition.animateFloat(
+                        initialValue = 1f,
+                        targetValue = 1.06f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(900, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "ringScale"
+                    )
+                    val ringColor = MaterialTheme.colorScheme.tertiary
+                    Canvas(
+                        modifier = Modifier
+                            .size(84.dp)
+                            .graphicsLayer {
+                                rotationZ = ringRotation
+                                scaleX = ringScale
+                                scaleY = ringScale
+                            }
+                    ) {
+                        drawArc(
+                            color = ringColor,
+                            startAngle = 0f,
+                            sweepAngle = 260f,
+                            useCenter = false,
+                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .bouncyClickable(pressedScale = 0.94f) { onProfileClick() }
+                ) {
+                    ProfileAvatar(
+                        imagePath = profileAvatarPath,
+                        userName = userName,
+                        size = 68.dp
+                    )
+                }
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(14.dp))
             Text(
                 text = greetingText,
-                style = MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Start,
                 modifier = Modifier

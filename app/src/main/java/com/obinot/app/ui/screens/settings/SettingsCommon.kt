@@ -34,8 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -44,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.obinot.app.R
 import com.obinot.app.ui.components.BouncyIconButton
 import com.obinot.app.ui.components.BouncyOutlinedButton
-import com.obinot.app.ui.components.BouncyToggleButton
+import com.obinot.app.ui.components.BouncySegmentedRow
 import com.obinot.app.ui.components.FrostedModalBottomSheet
 import com.obinot.app.ui.components.LocalBottomBarInset
 import com.obinot.app.ui.components.bouncyClickable
@@ -57,36 +55,25 @@ internal fun ExpressiveToggleGroup(
     icons: List<ImageVector>,
     modifier: Modifier = Modifier
 ) {
-    val haptics = LocalHapticFeedback.current
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-    ) {
-        labels.forEachIndexed { index, label ->
-            val isSelected = selectedIndex == index
-            val iconScale by animateFloatAsState(
-                targetValue = if (isSelected) 1.18f else 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                ),
-                label = "toggleScale_$index"
-            )
-            BouncyToggleButton(
-                checked = isSelected,
-                onCheckedChange = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onSelect(index)
-                },
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = if (isSelected) Icons.Default.Check else icons[index],
-                    contentDescription = label,
-                    modifier = Modifier.size(18.dp).scale(iconScale)
-                )
-            }
-        }
+    BouncySegmentedRow(
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        count = labels.size,
+        modifier = modifier
+    ) { index, isSelected ->
+        val iconScale by animateFloatAsState(
+            targetValue = if (isSelected) 1.18f else 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            ),
+            label = "toggleScale_$index"
+        )
+        Icon(
+            imageVector = if (isSelected) Icons.Default.Check else icons[index],
+            contentDescription = labels[index],
+            modifier = Modifier.size(18.dp).scale(iconScale)
+        )
     }
 }
 
@@ -97,29 +84,19 @@ internal fun TextToggleGroup(
     labels: List<String>,
     modifier: Modifier = Modifier
 ) {
-    val haptics = LocalHapticFeedback.current
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-    ) {
-        labels.forEachIndexed { index, label ->
-            BouncyToggleButton(
-                checked = selectedIndex == index,
-                onCheckedChange = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onSelect(index)
-                },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (selectedIndex == index) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+    BouncySegmentedRow(
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        count = labels.size,
+        modifier = modifier
+    ) { index, isSelected ->
+        Text(
+            text = labels[index],
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

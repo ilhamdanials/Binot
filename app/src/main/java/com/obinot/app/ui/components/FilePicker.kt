@@ -263,14 +263,18 @@ fun ObinotFilePickerSheet(
                 )
             }
 
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                PickerTab.entries.forEachIndexed { index, tab ->
-                    SegmentedButton(
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = PickerTab.entries.size),
-                        onClick = { activeTab = tab },
-                        selected = activeTab == tab
-                    ) { Text(stringResource(tab.labelRes)) }
-                }
+            BouncySegmentedRow(
+                selectedIndex = PickerTab.entries.indexOf(activeTab),
+                onSelect = { activeTab = PickerTab.entries[it] },
+                count = PickerTab.entries.size,
+                modifier = Modifier.fillMaxWidth()
+            ) { index, _ ->
+                Text(
+                    text = stringResource(PickerTab.entries[index].labelRes),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             Spacer(Modifier.height(12.dp))
 

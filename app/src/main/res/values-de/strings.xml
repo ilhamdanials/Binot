@@ -360,6 +360,12 @@
     <string name="result_phone_banner_button">Mit KI erneut analysieren</string>
 
     <string name="result_section_labels">Labels</string>
+    <string name="note_emoji_add">Emoji hinzufügen</string>
+    <string name="note_emoji_title">Notiz-Emoji</string>
+    <string name="note_emoji_hint">Emoji tippen oder auswählen</string>
+    <string name="note_emoji_hint_desc">Nur das erste Emoji wird gespeichert.</string>
+    <string name="note_emoji_save">Speichern</string>
+    <string name="note_emoji_clear">Entfernen</string>
     <string name="result_new_label_chip">Neues Label</string>
     <string name="result_no_labels_hint">Noch keine Labels. Erstelle eins, um diese Notiz zu organisieren.</string>
     <string name="result_section_find_format">Suchen &amp; Format</string>

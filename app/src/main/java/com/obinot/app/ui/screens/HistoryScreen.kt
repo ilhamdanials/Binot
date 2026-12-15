@@ -2032,6 +2032,16 @@ fun NoteCard(
                         modifier = Modifier.size(14.dp)
                     )
                 }
+                if (!note.emoji.isNullOrBlank()) {
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = note.emoji,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 20.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
             }
 
             // Labels: una sola fila con scroll horizontal.

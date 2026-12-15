@@ -356,24 +356,31 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             if (currentRoute in listOf("record", "history", "settings")) {
-                FloatingPillNavBar(
-                    currentRoute = currentRoute,
-                    onNavigate = { route ->
-                        navController.navigate(route) {
-                            popUpTo(navController.graph.startDestinationId) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Transparent)
+                ) {
+                    FloatingPillNavBar(
+                        currentRoute = currentRoute,
+                        onNavigate = { route ->
+                            navController.navigate(route) {
+                                popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
         }
     ) { innerPadding ->
         androidx.compose.runtime.CompositionLocalProvider(
-            // innerPadding already accounts for the floating pill height plus its
-            // bottom/navigation-bar margins, so screens clear it cleanly.
+            // Content always extends behind the floating pill in both blur and
+            // non-blur modes; screens use this inset so scroll content/buttons
+            // clear the pill while the pill itself floats over the content.
             LocalBottomBarInset provides (
-                if (useFrostedBar && currentRoute in listOf("record", "history", "settings"))
+                if (currentRoute in listOf("record", "history", "settings"))
                     innerPadding.calculateBottomPadding()
                 else 0.dp
             )
@@ -382,10 +389,10 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
-                // Con blur activo el contenido llega hasta abajo y se ve borroso
-                // detrás de la barra; sin blur se conserva el layout anterior.
+                // Contenido siempre a pantalla completa: la pill flota encima
+                // tanto con blur como sin blur.
                 modifier = if (useFrostedBar) Modifier.frostedSource(frostedBackdrop)
-                           else Modifier.padding(innerPadding),
+                           else Modifier.fillMaxSize(),
                 enterTransition = {
                     val fromOnboarding = initialState.destination.route == "onboarding"
                     val toRecord = targetState.destination.route == "record"
@@ -661,6 +668,7 @@ private fun FloatingPillNavBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(Color.Transparent)
             .navigationBarsPadding()
             .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 16.dp)
             .height(68.dp)

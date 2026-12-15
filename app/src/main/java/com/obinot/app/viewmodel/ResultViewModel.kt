@@ -443,6 +443,15 @@ class ResultViewModel(
         }
     }
 
+    fun updateNoteEmoji(noteId: Int, emoji: String?) {
+        val cleaned = emoji?.trim()?.takeIf { it.isNotEmpty() }
+        val current = _note.value
+        if (current != null && current.id == noteId) {
+            _note.value = current.copy(emoji = cleaned)
+        }
+        viewModelScope.launch { noteRepository.updateNoteEmoji(noteId, cleaned) }
+    }
+
     fun restoreRawText() {
         val currentNote = _note.value ?: return
         if (currentNote.summary == null) return
