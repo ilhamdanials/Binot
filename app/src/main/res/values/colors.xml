@@ -11,8 +11,7 @@
     <!-- Splash screen. El color de fondo del splash. -->
     <color name="splash_background">#FFF7F7F9</color>
 
-    <!-- Círculo de color detrás del ícono del splash. Resuelve el problema
-         del ícono blanco invisible sobre fondo claro. El púrpura primario
-         de Obinot contrasta tanto en light como en dark. -->
-    <color name="splash_icon_background">#FF7A5CFF</color>
+    <!-- Círculo de color detrás del ícono del splash. Usa el fondo oscuro del
+         nuevo logo para que el cuadrado del icono se funda con el círculo. -->
+    <color name="splash_icon_background">#FF181522</color>
 </resources>

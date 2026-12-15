@@ -9,9 +9,8 @@
 
          - windowSplashScreenAnimatedIcon apunta a un PNG en drawable-nodpi,
            así no se reescala por densidad y no se pixela.
-         - windowSplashScreenIconBackgroundColor dibuja un círculo púrpura
-           detrás del ícono. Esto resuelve el bug de light mode donde el
-           ícono se perdía sobre el fondo claro. -->
+         - windowSplashScreenIconBackgroundColor dibuja un círculo oscuro
+           (el color de fondo del nuevo logo) detrás del ícono. -->
     <style name="Theme.Obinot.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
