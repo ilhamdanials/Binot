@@ -892,7 +892,7 @@ fun SettingsScreen(
 
     if (showColorPaletteSheet) {
         val styles = com.obinot.app.ui.theme.ColorStyle.entries
-        val currentLabel = styles.getOrElse(colorStyle) { com.obinot.app.ui.theme.ColorStyle.TONAL_SPOT }.label
+        val currentLabel = styles.getOrElse(colorStyle) { com.obinot.app.ui.theme.ColorStyle.DUO_MODE }.label
         SettingsSelectionSheet(
             title = stringResource(R.string.settings_dialog_color_palette),
             options = styles.map { it.label },

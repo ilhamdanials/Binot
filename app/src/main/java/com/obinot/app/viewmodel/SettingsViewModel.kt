@@ -69,9 +69,9 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
-            settingsRepository.userNameFlow.collect {
-                _isDataLoaded.value = true
-            }
+            settingsRepository.userNameFlow.first()
+            settingsRepository.duoModeMigrationPromptedFlow.first()
+            _isDataLoaded.value = true
         }
     }
 
@@ -180,7 +180,20 @@ class SettingsViewModel(
     val colorStyle: StateFlow<Int> = settingsRepository.colorStyleFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = 0
+        initialValue = SettingsRepository.COLOR_STYLE_DUO_MODE
+    )
+
+    /** Estilo realmente guardado por el usuario (null = nunca eligió; default histórico). */
+    val storedColorStyle: StateFlow<Int?> = settingsRepository.storedColorStyleFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = null
+    )
+
+    val duoModeMigrationPrompted: StateFlow<Boolean> = settingsRepository.duoModeMigrationPromptedFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = false
     )
 
     val nativePickerEnabled: StateFlow<Boolean> = settingsRepository.nativePickerFlow.stateIn(
@@ -219,6 +232,16 @@ class SettingsViewModel(
 
     fun saveUserName(name: String) {
         viewModelScope.launch { settingsRepository.saveUserName(name) }
+    }
+
+    /** Onboarding completo (usuario nuevo): nombre + migración a Duo ya resuelta. */
+    fun completeOnboardingUserName(name: String) {
+        viewModelScope.launch { settingsRepository.saveUserNameAndMarkDuoMigrationPrompted(name) }
+    }
+
+    /** Elección única del modal de bienvenida a Duo Mode para usuarios existentes. */
+    fun completeDuoModeMigration(switchToDuo: Boolean) {
+        viewModelScope.launch { settingsRepository.completeDuoModeMigration(switchToDuo) }
     }
 
     fun saveApiKey(key: String) {

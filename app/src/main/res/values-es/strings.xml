@@ -254,6 +254,9 @@
     <string name="update_download_button">Descargar actualización (APK)</string>
     <string name="update_view_github">Ver en GitHub</string>
     <string name="update_icon_cd">Actualización</string>
+    <string name="update_later">Más tarde</string>
+    <string name="update_released_on">Publicada el %1$s</string>
+    <string name="update_changelog_title">Novedades</string>
 
     <!-- ============================================================ -->
     <!-- Plurals                                                       -->
@@ -408,6 +411,14 @@
     <string name="settings_color_palette_desc">Cambia el ánimo general de la app.</string>
     <string name="settings_color_style">Estilo</string>
 
+    <string name="duo_migration_title">Conocé el Modo Duo</string>
+    <string name="duo_migration_subtitle">Un look blanco y negro, cómodo, con color donde importa.</string>
+    <string name="duo_migration_current_theme">Tema actual</string>
+    <string name="duo_migration_duo_mode">Modo Duo</string>
+    <string name="duo_migration_points">• Superficies blancas o negro profundo&#10;• Tipografía nítida y bordes sutiles&#10;• Las etiquetas, logos y acentos clave conservan su color</string>
+    <string name="duo_migration_switch">Cambiar al Modo Duo</string>
+    <string name="duo_migration_keep">Mantener tema actual</string>
+
     <string name="settings_app_language">Idioma de la app</string>
     <string name="settings_app_language_desc">Idioma de la interfaz de la app.</string>
     <string name="settings_language_device">Idioma del dispositivo</string>
@@ -546,7 +557,7 @@
     <string name="settings_dialog_compression_tip">Tip: Gemini no tiene límite de tamaño. Si tenés Gemini configurado, podés dejar la compresión automática apagada para máxima calidad de audio.</string>
 
     <string name="settings_dialog_color_palette">Paleta de colores</string>
-    <string name="settings_dialog_color_palette_body">Material 3 genera una paleta completa a partir de una semilla. Cada estilo cambia el ánimo manteniendo el contraste y la accesibilidad.\n\n• Tonal Spot: equilibrado, el default de Material.\n• Vibrant: más saturado y vivo.\n• Expressive: mayor contraste, acentos más audaces.\n• Fruit Salad: colorido, tres familias cromáticas distintas.\n• Neutral: colores suaves y apagados con baja saturación.\n• Fidelity: mantiene el color semilla cerca del original.\n• Monochrome: escala de grises, sin color.</string>
+    <string name="settings_dialog_color_palette_body">Material 3 genera una paleta completa a partir de una semilla. Cada estilo cambia el ánimo manteniendo el contraste y la accesibilidad.\n\n• Tonal Spot: equilibrado, el default de Material.\n• Vibrant: más saturado y vivo.\n• Expressive: mayor contraste, acentos más audaces.\n• Fruit Salad: colorido, tres familias cromáticas distintas.\n• Neutral: colores suaves y apagados con baja saturación.\n• Fidelity: mantiene el color semilla cerca del original.\n• Monochrome: escala de grises, sin color.&#10;• Modo Duo: blanco y negro cómodo con etiquetas y acentos a color.</string>
 
     <string name="settings_dialog_backup">Respaldo de notas</string>
     <string name="settings_dialog_backup_full_title">Respaldo completo (.obinotbak)</string>
@@ -641,6 +652,7 @@
     <string name="nav_settings">Ajustes</string>
     <string name="main_import_failed">No se pudo importar la nota.</string>
     <string name="main_unpacking">Descomprimiendo Obinot…</string>
+    <string name="main_importing_audio">Importando audio…</string>
 
     <!-- ============================================================ -->
     <!-- Crash screen                                                  -->

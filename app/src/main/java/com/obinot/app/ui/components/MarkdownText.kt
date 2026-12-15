@@ -629,11 +629,11 @@ document.addEventListener("DOMContentLoaded", function() {
                 .fillMaxWidth()
                 .padding(top = 4.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF3A1A1A))
+                .background(MaterialTheme.colorScheme.errorContainer)
                 .padding(10.dp)
         ) {
-            Text("⚠ Mermaid Error", color = Color(0xFFFF6B6B), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text(err, color = Color(0xFFFFAAAA), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Text("⚠ Mermaid Error", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(err, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         }
     }
 }
@@ -755,9 +755,6 @@ private fun parseMarkdownItems(lines: List<String>): List<MarkdownItem> {
 // ============================================================
 // Main component
 // ============================================================
-
-/** Frases coloreadas por rol (ver utils/ColorSpans); las provee la pantalla de la nota. */
-val LocalColorSpans = androidx.compose.runtime.compositionLocalOf<List<com.obinot.app.utils.ColorSpans.Span>> { emptyList() }
 
 @Composable
 fun MarkdownText(
@@ -1310,21 +1307,22 @@ fun BasicMarkdownLine(
         return
     }
 
-    val colorSpanList = LocalColorSpans.current
     val scheme = MaterialTheme.colorScheme
-    val resolvedSpanColors = remember(colorSpanList, scheme) {
-        colorSpanList.map { sp ->
-            sp.text to when (sp.role) {
-                "primary" -> scheme.primary
-                "secondary" -> scheme.secondary
-                "tertiary" -> scheme.tertiary
-                else -> scheme.error
-            }
-        }
-    }
-    val annotatedString = remember(text, lineHighlights, legacyHighlights, highlightQuery, highlightBgColor, highlightTextColor, resolvedSpanColors) {
+    val linkColor = scheme.primary
+    val boldColor = scheme.primary
+    val emphasisColor = scheme.secondary
+    val inlineCodeBg = scheme.surfaceVariant
+    val inlineCodeText = scheme.onSurfaceVariant
+    val searchHighlightBg = scheme.secondaryContainer
+    val searchHighlightText = scheme.onSecondaryContainer
+    val annotatedString = remember(
+        text, lineHighlights, legacyHighlights, highlightQuery,
+        highlightBgColor, highlightTextColor,
+        linkColor, boldColor, emphasisColor, inlineCodeBg, inlineCodeText,
+        searchHighlightBg, searchHighlightText
+    ) {
         buildAnnotatedString {
-            val pattern = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_")
+            val pattern = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_|`([^`]+)`")
             var currentIndex = 0
             val matches = pattern.findAll(text)
 
@@ -1339,7 +1337,7 @@ fun BasicMarkdownLine(
                                 url = linkUrl,
                                 styles = TextLinkStyles(
                                     style = SpanStyle(
-                                        color = Color(0xFF64B5F6),
+                                        color = linkColor,
                                         textDecoration = TextDecoration.Underline
                                     )
                                 ),
@@ -1352,18 +1350,29 @@ fun BasicMarkdownLine(
                         }
                     }
                     match.groups[3] != null -> {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) {
                             append(match.groups[3]!!.value)
                         }
                     }
                     match.groups[4] != null -> {
-                        withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                        withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) {
                             append(match.groups[4]!!.value)
                         }
                     }
                     match.groups[5] != null -> {
-                        withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                        withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) {
                             append(match.groups[5]!!.value)
+                        }
+                    }
+                    match.groups[6] != null -> {
+                        withStyle(
+                            SpanStyle(
+                                background = inlineCodeBg,
+                                color = inlineCodeText,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        ) {
+                            append(match.groups[6]!!.value)
                         }
                     }
                 }
@@ -1372,14 +1381,6 @@ fun BasicMarkdownLine(
             append(text.substring(currentIndex))
 
             val plainString = this.toAnnotatedString().text
-            // Colores por rol del tema (metadata de la nota, no viven en el texto).
-            resolvedSpanColors.forEach { (needle, color) ->
-                var at = plainString.indexOf(needle)
-                while (at >= 0) {
-                    addStyle(SpanStyle(color = color), at, at + needle.length)
-                    at = plainString.indexOf(needle, at + needle.length)
-                }
-            }
             val plainLength = plainString.length
 
             lineHighlights.forEach { item ->
@@ -1426,7 +1427,7 @@ fun BasicMarkdownLine(
                 var startIndex = plainLower.indexOf(queryLower)
                 while (startIndex >= 0) {
                     addStyle(
-                        style = SpanStyle(background = Color.Yellow, color = Color.Black),
+                        style = SpanStyle(background = searchHighlightBg, color = searchHighlightText),
                         start = startIndex,
                         end = startIndex + queryLower.length
                     )
@@ -1511,7 +1512,13 @@ private fun InlineMathMarkdownLine(
     modifier: Modifier = Modifier
 ) {
     val segments = remember(text) { splitInlineMathSegments(text) }
-    val textColor = MaterialTheme.colorScheme.onBackground
+    val scheme = MaterialTheme.colorScheme
+    val textColor = scheme.onBackground
+    val linkColor = scheme.primary
+    val boldColor = scheme.primary
+    val emphasisColor = scheme.secondary
+    val inlineCodeBg = scheme.surfaceVariant
+    val inlineCodeText = scheme.onSurfaceVariant
 
     val inlineContent = remember(segments, textColor) {
         buildMap<String, InlineTextContent> {
@@ -1537,12 +1544,16 @@ private fun InlineMathMarkdownLine(
         }
     }
 
-    val annotatedString = remember(segments, lineHighlights, legacyHighlights, highlightQuery, highlightBgColor, highlightTextColor, textColor) {
+    val annotatedString = remember(
+        segments, lineHighlights, legacyHighlights, highlightQuery,
+        highlightBgColor, highlightTextColor, textColor,
+        linkColor, boldColor, emphasisColor, inlineCodeBg, inlineCodeText
+    ) {
         buildAnnotatedString {
             segments.forEachIndexed { idx, seg ->
                 when (seg.kind) {
                     InlineSegmentKind.TEXT -> {
-                        val pattern = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_")
+                        val pattern = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_|`([^`]+)`")
                         var currentIndex = 0
                         val matches = pattern.findAll(seg.text)
                         for (match in matches) {
@@ -1556,7 +1567,7 @@ private fun InlineMathMarkdownLine(
                                             url = linkUrl,
                                             styles = TextLinkStyles(
                                                 style = SpanStyle(
-                                                    color = Color(0xFF64B5F6),
+                                                    color = linkColor,
                                                     textDecoration = TextDecoration.Underline
                                                 )
                                             ),
@@ -1568,9 +1579,16 @@ private fun InlineMathMarkdownLine(
                                         append(linkText)
                                     }
                                 }
-                                match.groups[3] != null -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(match.groups[3]!!.value) }
-                                match.groups[4] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(match.groups[4]!!.value) }
-                                match.groups[5] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(match.groups[5]!!.value) }
+                                match.groups[3] != null -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) { append(match.groups[3]!!.value) }
+                                match.groups[4] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) { append(match.groups[4]!!.value) }
+                                match.groups[5] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) { append(match.groups[5]!!.value) }
+                                match.groups[6] != null -> withStyle(
+                                    SpanStyle(
+                                        background = inlineCodeBg,
+                                        color = inlineCodeText,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                ) { append(match.groups[6]!!.value) }
                             }
                             currentIndex = match.range.last + 1
                         }

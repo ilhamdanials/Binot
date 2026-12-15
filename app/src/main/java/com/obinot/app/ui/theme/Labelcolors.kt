@@ -22,6 +22,16 @@ fun resolveLabelColors(hex: String?, selected: Boolean = false): Pair<Color, Col
     }
     val isDynamic = hex.isNullOrBlank() || hex.equals(LabelEntity.DEFAULT_COLOR, ignoreCase = true)
     if (isDynamic) {
+        // En Duo Mode la UI es monocroma, pero las etiquetas (aunque usen el
+        // color "dynamic") se mantienen con color para no perder identidad.
+        if (LocalIsDuoMode.current) {
+            val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+            return if (isLight) {
+                Color(0xFFD6E4FF) to Color(0xFF10315C)
+            } else {
+                Color(0xFF243A5E) to Color(0xFFD3E3FF)
+            }
+        }
         return MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
     }
     val parsed = try {

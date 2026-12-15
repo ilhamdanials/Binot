@@ -254,6 +254,9 @@
     <string name="update_download_button">Update herunterladen (APK)</string>
     <string name="update_view_github">Auf GitHub ansehen</string>
     <string name="update_icon_cd">Update</string>
+    <string name="update_later">Später</string>
+    <string name="update_released_on">Veröffentlicht am %1$s</string>
+    <string name="update_changelog_title">Neuigkeiten</string>
 
     <!-- ============================================================ -->
     <!-- Plurals                                                       -->
@@ -408,6 +411,14 @@
     <string name="settings_color_palette_desc">Ändert die Stimmung der App.</string>
     <string name="settings_color_style">Stil</string>
 
+    <string name="duo_migration_title">Duo-Modus entdecken</string>
+    <string name="duo_migration_subtitle">Ein ruhiger Schwarz-Weiß-Look mit Farbe, wo es zählt.</string>
+    <string name="duo_migration_current_theme">Aktuelles Design</string>
+    <string name="duo_migration_duo_mode">Duo-Modus</string>
+    <string name="duo_migration_points">• Reine weiße oder tiefschwarze Flächen&#10;• Klare Typografie und dezente Rahmen&#10;• Labels, Logos und wichtige Akzente bleiben farbig</string>
+    <string name="duo_migration_switch">Zum Duo-Modus wechseln</string>
+    <string name="duo_migration_keep">Aktuelles Design behalten</string>
+
     <string name="settings_app_language">App-Sprache</string>
     <string name="settings_app_language_desc">Sprache der App-Oberfläche.</string>
     <string name="settings_language_device">Gerätesprache</string>
@@ -546,7 +557,7 @@
     <string name="settings_dialog_compression_tip">Tipp: Gemini hat kein Größenlimit. Wenn du Gemini konfiguriert hast, kannst du die automatische Kompression für maximale Audioqualität ausschalten.</string>
 
     <string name="settings_dialog_color_palette">Farbpalette</string>
-    <string name="settings_dialog_color_palette_body">Material 3 erzeugt ein vollständiges Farbschema aus einem Ausgangswert. Jeder Stil verändert die Stimmung, während Kontrast und Barrierefreiheit erhalten bleiben.\n\n• Tonal Spot: ausgewogen, der Material-Standard.\n• Vibrant: satter, lebendiger.\n• Expressive: höherer Kontrast, kräftigere Akzente.\n• Fruit Salad: bunt, drei unterschiedliche Farbfamilien.\n• Neutral: weiche, gedämpfte Farben mit niedriger Sättigung.\n• Fidelity: hält die Ausgangsfarbe nah an der Quelle.\n• Monochrome: Graustufen, gar keine Farbe.</string>
+    <string name="settings_dialog_color_palette_body">Material 3 erzeugt ein vollständiges Farbschema aus einem Ausgangswert. Jeder Stil verändert die Stimmung, während Kontrast und Barrierefreiheit erhalten bleiben.\n\n• Tonal Spot: ausgewogen, der Material-Standard.\n• Vibrant: satter, lebendiger.\n• Expressive: höherer Kontrast, kräftigere Akzente.\n• Fruit Salad: bunt, drei unterschiedliche Farbfamilien.\n• Neutral: weiche, gedämpfte Farben mit niedriger Sättigung.\n• Fidelity: hält die Ausgangsfarbe nah an der Quelle.\n• Monochrome: Graustufen, gar keine Farbe.&#10;• Duo-Modus: angenehmes Schwarz-Weiß mit farbigen Labels und Akzenten.</string>
 
     <string name="settings_dialog_backup">Notiz-Backup</string>
     <string name="settings_dialog_backup_full_title">Vollständiges Backup (.obinotbak)</string>
@@ -641,6 +652,7 @@
     <string name="nav_settings">Einstellungen</string>
     <string name="main_import_failed">Notiz konnte nicht importiert werden.</string>
     <string name="main_unpacking">Obinot wird entpackt…</string>
+    <string name="main_importing_audio">Audio wird importiert…</string>
 
     <!-- ============================================================ -->
     <!-- Crash screen                                                  -->

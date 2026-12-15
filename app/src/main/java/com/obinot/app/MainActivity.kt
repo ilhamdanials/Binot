@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.IntentCompat
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -86,6 +87,7 @@ import kotlinx.coroutines.runBlocking
 class MainActivity : AppCompatActivity() {
 
     val incomingIntentUri = MutableStateFlow<Uri?>(null)
+    val incomingAudioUri = MutableStateFlow<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // installSplashScreen() DEBE ir antes de super.onCreate().
@@ -136,7 +138,17 @@ class MainActivity : AppCompatActivity() {
             )
             val themeMode by settingsViewModel.themeMode.collectAsState()
             val colorStyleInt by settingsViewModel.colorStyle.collectAsState()
-            val colorStyle = ColorStyle.entries.getOrElse(colorStyleInt) { ColorStyle.TONAL_SPOT }
+            val userName by settingsViewModel.userName.collectAsState()
+            val duoModePrompted by settingsViewModel.duoModeMigrationPrompted.collectAsState()
+            val storedColorStyle by settingsViewModel.storedColorStyle.collectAsState()
+            // Existing users who haven't answered the Duo Mode migration prompt
+            // keep their previous theme until they explicitly choose.
+            val effectiveColorStyleInt = if (!duoModePrompted && userName.isNotBlank()) {
+                storedColorStyle ?: com.obinot.app.data.SettingsRepository.COLOR_STYLE_LEGACY_DEFAULT
+            } else {
+                colorStyleInt
+            }
+            val colorStyle = ColorStyle.entries.getOrElse(effectiveColorStyleInt) { ColorStyle.DUO_MODE }
 
             BinotTheme(
                 themeMode = themeMode,
@@ -149,12 +161,23 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntent(intent)
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_VIEW && intent.data != null) {
-            incomingIntentUri.value = intent.data
+        when {
+            intent?.action == Intent.ACTION_VIEW && intent.data != null -> {
+                incomingIntentUri.value = intent.data
+            }
+            intent?.action == Intent.ACTION_SEND &&
+                intent.type?.startsWith("audio/", ignoreCase = true) == true -> {
+                val audioUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                if (audioUri != null) {
+                    incomingAudioUri.value = audioUri
+                }
+            }
         }
     }
 
@@ -200,6 +223,9 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
 
     val isDataLoaded by settingsViewModel.isDataLoaded.collectAsState()
     val appLanguage by settingsViewModel.appLanguage.collectAsState()
+    val themeMode by settingsViewModel.themeMode.collectAsState()
+    val duoModePrompted by settingsViewModel.duoModeMigrationPrompted.collectAsState()
+    val storedColorStyle by settingsViewModel.storedColorStyle.collectAsState()
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -212,14 +238,32 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
     }
 
     val incomingUri by mainActivity.incomingIntentUri.collectAsState()
+    val incomingAudio by mainActivity.incomingAudioUri.collectAsState()
     var isImportingFromExternal by remember { mutableStateOf(false) }
+    var isImportingAudio by remember { mutableStateOf(false) }
 
     val importFailedMsg = stringResource(R.string.main_import_failed)
     val unpackingMsg = stringResource(R.string.main_unpacking)
+    val importingAudioMsg = stringResource(R.string.main_importing_audio)
+    val audioImportFailedMsg = stringResource(R.string.record_import_failed_audio)
 
     if (!isDataLoaded) {
         Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer))
         return
+    }
+
+    // One-time Duo Mode introduction for existing users (non-blank name means
+    // they already completed onboarding in a previous version).
+    if (userName.isNotBlank() && !duoModePrompted) {
+        val currentStyle = ColorStyle.entries.getOrElse(
+            storedColorStyle ?: com.obinot.app.data.SettingsRepository.COLOR_STYLE_LEGACY_DEFAULT
+        ) { ColorStyle.TONAL_SPOT }
+        com.obinot.app.ui.components.DuoModeMigrationDialog(
+            themeMode = themeMode,
+            currentStyle = currentStyle,
+            onSwitchToDuo = { settingsViewModel.completeDuoModeMigration(true) },
+            onKeepCurrent = { settingsViewModel.completeDuoModeMigration(false) }
+        )
     }
 
     val startDestination = if (userName.isBlank()) "onboarding" else "record"
@@ -242,6 +286,38 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                 navController.navigate("result/$newId")
             } else {
                 snackbarHostState.showSnackbar(importFailedMsg)
+            }
+        }
+    }
+
+    LaunchedEffect(incomingAudio) {
+        incomingAudio?.let { uri ->
+            // If the app is already open on another tab, jump to Record so the
+            // shared audio enters the same flow as picking a file in the picker.
+            if (currentRoute != "record") {
+                navController.navigate("record") {
+                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+            isImportingAudio = true
+            // importFile suspends on Dispatchers.IO and copies the content:// URI
+            // into filesDir/audio_records immediately, so the temporary read
+            // permission granted by the sending app cannot expire mid-copy.
+            val newId = ImportExportHelper.importFile(
+                context = context,
+                uri = uri,
+                repository = appContainer.noteRepository,
+                labelRepository = appContainer.labelRepository
+            )
+            mainActivity.incomingAudioUri.value = null
+            isImportingAudio = false
+
+            if (newId != null) {
+                navController.navigate("result/$newId")
+            } else {
+                snackbarHostState.showSnackbar(audioImportFailedMsg)
             }
         }
     }
@@ -364,7 +440,7 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                     OnboardingScreen(
                         settingsViewModel = settingsViewModel,
                         onComplete = { name, provider, key, task, format, compression, aiLanguage ->
-                            settingsViewModel.saveUserName(name)
+                            settingsViewModel.completeOnboardingUserName(name)
                             settingsViewModel.saveAiProvider(provider)
                             if (provider == 0) settingsViewModel.saveApiKey(key) else settingsViewModel.saveGroqApiKey(key)
                             settingsViewModel.saveAiTask(task)
@@ -483,7 +559,7 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                 }
             }
 
-            if (isImportingFromExternal) {
+            if (isImportingFromExternal || isImportingAudio) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -494,7 +570,7 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         Text(
-                            text = unpackingMsg,
+                            text = if (isImportingAudio) importingAudioMsg else unpackingMsg,
                             modifier = Modifier.padding(top = 16.dp),
                             color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleMedium
