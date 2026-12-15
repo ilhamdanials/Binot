@@ -502,7 +502,7 @@ fun RecordScreen(
                         },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Spacer(modifier = Modifier.height(safeTopMargin + 24.dp))
+                    Spacer(modifier = Modifier.height(safeTopMargin + 14.dp))
 
                     BoxWithConstraints(
                         modifier = Modifier
@@ -548,7 +548,7 @@ fun RecordScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(bottom = 176.dp)
+                                .padding(bottom = 168.dp)
                                 .alpha(topAlpha)
                                 .animateEnterExit(enter = slideInVertically { -50 } + fadeIn()),
                             horizontalAlignment = Alignment.Start
@@ -574,12 +574,13 @@ fun RecordScreen(
 
                             Spacer(modifier = Modifier.weight(1f))
 
-                            Box(
+                            BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(160.dp),
+                                    .height(148.dp),
                                 contentAlignment = Alignment.Center
                             ) {
+                                val useSingleRow = maxHeight < 114.dp
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = isRecording || isPaused,
                                     enter = fadeIn(tween(400)) + scaleIn(initialScale = 0.8f, animationSpec = spring(dampingRatio = 0.8f)),
@@ -597,10 +598,10 @@ fun RecordScreen(
                                     exit = fadeOut(tween(200)) + slideOutVertically(targetOffsetY = { 50 })
                                 ) {
                                     LazyHorizontalStaggeredGrid(
-                                        rows = StaggeredGridCells.Fixed(2),
+                                        rows = StaggeredGridCells.Fixed(if (useSingleRow) 1 else 2),
                                         modifier = Modifier.fillMaxSize(),
                                         horizontalItemSpacing = 12.dp,
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
                                         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 4.dp)
                                     ) {
                                         items(visibleNotes, key = { it.id }) { note ->
@@ -637,10 +638,10 @@ fun RecordScreen(
                                                             indication = null,
                                                             onClick = { onNoteClick(note.id) }
                                                         )
-                                                        .heightIn(min = 64.dp)
+                                                        .heightIn(min = 52.dp)
                                                         .padding(
-                                                            horizontal = (32.dp + randomPadding),
-                                                            vertical = 22.dp
+                                                            horizontal = (28.dp + randomPadding),
+                                                            vertical = 10.dp
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
@@ -1187,7 +1188,7 @@ private fun RecordScreenGreetingBlock(
                     size = 68.dp
                 )
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = greetingText,
                 style = MaterialTheme.typography.headlineMedium,
@@ -1200,7 +1201,7 @@ private fun RecordScreenGreetingBlock(
                     }
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Surface(
             shape = CircleShape,
@@ -1210,7 +1211,7 @@ private fun RecordScreenGreetingBlock(
                 else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
             },
             modifier = Modifier
-                .padding(start = horizontalPadding, bottom = 16.dp)
+                .padding(start = horizontalPadding, bottom = 8.dp)
                 .graphicsLayer {
                     scaleX = timerPulseScale
                     scaleY = timerPulseScale
