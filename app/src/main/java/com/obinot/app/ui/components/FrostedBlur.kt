@@ -144,12 +144,6 @@ fun FrostedModalBottomSheet(
                     contentAlignment = androidx.compose.ui.Alignment.Center
                 ) { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
                 content()
-                androidx.compose.foundation.layout.Spacer(
-                    Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
-                )
-                androidx.compose.foundation.layout.Spacer(
-                    Modifier.height(LocalBottomBarInset.current)
-                )
             }
         }
         return
@@ -183,9 +177,6 @@ fun FrostedModalBottomSheet(
             content()
             androidx.compose.foundation.layout.Spacer(
                 Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
-            )
-            androidx.compose.foundation.layout.Spacer(
-                Modifier.height(LocalBottomBarInset.current)
             )
         }
     }
