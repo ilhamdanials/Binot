@@ -1170,72 +1170,31 @@ private fun RecordScreenGreetingBlock(
                 translationY = greetingOffset
             }
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            horizontalAlignment = Alignment.Start,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = horizontalPadding)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                if (isRecording) {
-                    val ringTransition = rememberInfiniteTransition(label = "avatar_recording_ring")
-                    val ringRotation by ringTransition.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 360f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(1600, easing = LinearEasing),
-                            repeatMode = RepeatMode.Restart
-                        ),
-                        label = "ringRotation"
-                    )
-                    val ringScale by ringTransition.animateFloat(
-                        initialValue = 1f,
-                        targetValue = 1.06f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(900, easing = FastOutSlowInEasing),
-                            repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "ringScale"
-                    )
-                    val ringColor = MaterialTheme.colorScheme.tertiary
-                    Canvas(
-                        modifier = Modifier
-                            .size(84.dp)
-                            .graphicsLayer {
-                                rotationZ = ringRotation
-                                scaleX = ringScale
-                                scaleY = ringScale
-                            }
-                    ) {
-                        drawArc(
-                            color = ringColor,
-                            startAngle = 0f,
-                            sweepAngle = 260f,
-                            useCenter = false,
-                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .bouncyClickable(pressedScale = 0.94f) { onProfileClick() }
-                ) {
-                    ProfileAvatar(
-                        imagePath = profileAvatarPath,
-                        userName = userName,
-                        size = 68.dp
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .bouncyClickable(pressedScale = 0.94f) { onProfileClick() }
+            ) {
+                ProfileAvatar(
+                    imagePath = profileAvatarPath,
+                    userName = userName,
+                    size = 68.dp
+                )
             }
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = greetingText,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Start,
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .pointerInput(Unit) {
                         detectTapGestures(onTap = { onGreetingTap() })
                     }
@@ -1538,7 +1497,11 @@ private fun M3ExpressiveBackground() {
     val secondaryColor = MaterialTheme.colorScheme.secondary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
     val coralColor = if (isDark) DuoCoralDark else DuoCoralLight
-    val sparkleColor = if (isDuoMode) secondaryColor else MaterialTheme.colorScheme.primary
+    val sparkleColors = listOf(
+        secondaryColor,
+        tertiaryColor,
+        if (isDuoMode) coralColor else MaterialTheme.colorScheme.primary
+    )
 
     val blurEnabled = com.obinot.app.ui.components.LocalBlurEnabled.current
 
@@ -1665,8 +1628,8 @@ private fun M3ExpressiveBackground() {
         // para performance también apaga el costo de las partículas.
         if (blurEnabled) {
             drawRecordSparkles(
-                color = sparkleColor,
-                count = if (isDuoMode) 42 else 30,
+                colors = sparkleColors,
+                count = 15,
                 timePhase = phaseA / (2 * Math.PI).toFloat()
             )
         }
@@ -1679,10 +1642,11 @@ private fun M3ExpressiveBackground() {
  * para que se sientan "vivas" sin distraer del gesto de grabar.
  */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRecordSparkles(
-    color: Color,
+    colors: List<Color>,
     count: Int,
     timePhase: Float
 ) {
+    if (colors.isEmpty()) return
     val w = size.width
     val h = size.height
     val rng = kotlin.random.Random(7)
@@ -1698,9 +1662,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRecordSparkles(
         val y = ((by + timePhase * drift * 0.6f) % 1f) * h
         val twinkle = (kotlin.math.sin((timePhase * twinkleSpeed + phase) * 2f * Math.PI.toFloat()) + 1f) * 0.5f
         val alpha = (0.08f + 0.24f * twinkle).coerceIn(0f, 0.32f)
+        val dotColor = colors[i % colors.size]
 
         drawCircle(
-            color = color.copy(alpha = alpha),
+            color = dotColor.copy(alpha = alpha),
             radius = baseRadius * (0.55f + rng.nextFloat() * 0.9f),
             center = Offset(x, y)
         )

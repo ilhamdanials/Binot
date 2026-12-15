@@ -1,7 +1,7 @@
 [versions]
 baselineprofile = "1.4.0"
 coreSplashscreen = "1.0.1"
-agp = "9.1.1"
+agp = "9.2.0"
 appcompat = "1.7.0"
 coreKtx = "1.18.0"
 junit = "4.13.2"
@@ -12,8 +12,8 @@ lifecycleViewmodelCompose = "2.8.7"
 lifecycleRuntimeCompose = "2.8.7"
 activityCompose = "1.10.1"
 kotlin = "2.4.0"
-composeBom = "2026.04.01"
-material3 = "1.5.0-alpha28"
+composeBom = "2026.11.01"
+material3 = "1.5.0"
 googleDevtoolsKsp = "2.3.12"
 navigationCompose = "2.8.9"
 roomRuntime = "2.7.0"
@@ -42,7 +42,7 @@ robolectric = "4.16.1"
 roborazzi = "1.59.0"
 firebaseBom = "34.12.0"
 secretsGradlePlugin = "2.0.1"
-materialKolor = "5.0.1"
+materialKolor = "6.0.0"
 ratexAndroid = "0.1.14"
 
 [libraries]
@@ -97,7 +97,7 @@ roborazzi-junit-rule = { group = "io.github.takahirom.roborazzi", name = "robora
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-ai = { group = "com.google.firebase", name = "firebase-ai" }
 secrets-gradle-plugin = { group = "com.google.android.libraries.mapsplatform.secrets-gradle-plugin", name = "secrets-gradle-plugin", version.ref = "secretsGradlePlugin" }
-material-kolor = { group = "com.materialkolor", name = "material-kolor", version.ref = "materialKolor" }
+material-kolor = { group = "com.materialkolor", name = "material-kolor-material3", version.ref = "materialKolor" }
 ratex-android = { group = "io.github.erweixin", name = "ratex-android", version.ref = "ratexAndroid" }
 
 [plugins]
