@@ -55,6 +55,16 @@ class SettingsRepository(private val context: Context) {
         val NATIVE_PICKER_MIGRATED_KEY = booleanPreferencesKey("native_picker_migrated")
 
         val COLOR_STYLE_KEY = intPreferencesKey("color_style")
+        val DUO_MODE_MIGRATION_PROMPTED_KEY = booleanPreferencesKey("duo_mode_migration_prompted")
+
+        /** Ruta local app-internal de la foto de perfil (filesDir/avatar.jpg). */
+        val PROFILE_AVATAR_PATH_KEY = stringPreferencesKey("profile_avatar_path")
+
+        /** Default nuevo (fresh installs): Duo Mode, último índice del enum ColorStyle. */
+        const val COLOR_STYLE_DUO_MODE = 7
+
+        /** Default histórico previo a Duo Mode (Tonal Spot), usado para "Keep Current Theme". */
+        const val COLOR_STYLE_LEGACY_DEFAULT = 0
 
         val APP_LANGUAGE_KEY = stringPreferencesKey("app_language")
 
@@ -175,10 +185,14 @@ class SettingsRepository(private val context: Context) {
 
     val autoCompressionModeFlow: Flow<Int> = context.dataStore.data.map { it[AUTO_COMPRESSION_MODE_KEY] ?: 1 }
     val mixCounterFlow: Flow<Int> = context.dataStore.data.map { it[MIX_COUNTER_KEY] ?: 0 }
-    val colorStyleFlow: Flow<Int> = context.dataStore.data.map { it[COLOR_STYLE_KEY] ?: 0 }
+    val colorStyleFlow: Flow<Int> = context.dataStore.data.map { it[COLOR_STYLE_KEY] ?: COLOR_STYLE_DUO_MODE }
+    /** Valor realmente persistido (null si nunca eligió estilo). Para la migración a Duo Mode. */
+    val storedColorStyleFlow: Flow<Int?> = context.dataStore.data.map { it[COLOR_STYLE_KEY] }
+    val duoModeMigrationPromptedFlow: Flow<Boolean> = context.dataStore.data.map { it[DUO_MODE_MIGRATION_PROMPTED_KEY] ?: false }
     val appLanguageFlow: Flow<String> = context.dataStore.data.map { it[APP_LANGUAGE_KEY] ?: "device" }
     val autoProcessFlow: Flow<Boolean> = context.dataStore.data.map { it[AUTO_PROCESS_KEY] ?: true }
     val readingFontFlow: Flow<Int> = context.dataStore.data.map { it[READING_FONT_KEY] ?: 0 }
+    val profileAvatarPathFlow: Flow<String?> = context.dataStore.data.map { it[PROFILE_AVATAR_PATH_KEY] }
 
     // --- Key rotation flags ---
     val keyRotationEnabledFlow: Flow<Boolean> = context.dataStore.data.map { it[KEY_ROTATION_ENABLED] ?: false }
@@ -249,6 +263,13 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[USER_NAME_KEY] = name }
     }
 
+    suspend fun saveProfileAvatarPath(path: String?) {
+        context.dataStore.edit { prefs ->
+            if (path.isNullOrBlank()) prefs.remove(PROFILE_AVATAR_PATH_KEY)
+            else prefs[PROFILE_AVATAR_PATH_KEY] = path
+        }
+    }
+
     suspend fun saveThemeMode(mode: Int) {
         context.dataStore.edit { it[THEME_MODE_KEY] = mode }
     }
@@ -310,7 +331,36 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun saveColorStyle(style: Int) {
-        context.dataStore.edit { it[COLOR_STYLE_KEY] = style.coerceIn(0, 6) }
+        context.dataStore.edit { it[COLOR_STYLE_KEY] = style.coerceIn(0, COLOR_STYLE_DUO_MODE) }
+    }
+
+    /**
+     * Onboarding de usuario nuevo: guarda el nombre y marca la migración a Duo
+     * Mode como resuelta en una sola transacción (evita que el modal de
+     * migración aparezca para usuarios recién instalados).
+     */
+    suspend fun saveUserNameAndMarkDuoMigrationPrompted(name: String) {
+        context.dataStore.edit { prefs ->
+            prefs[USER_NAME_KEY] = name
+            prefs[DUO_MODE_MIGRATION_PROMPTED_KEY] = true
+        }
+    }
+
+    /**
+     * Resuelve la elección única de tema para usuarios existentes:
+     * - switchToDuo = true: persiste Duo Mode (índice 7).
+     * - switchToDuo = false: conserva el estilo guardado; si nunca hubo uno,
+     *   persiste el default histórico (Tonal Spot, índice 0).
+     */
+    suspend fun completeDuoModeMigration(switchToDuo: Boolean) {
+        context.dataStore.edit { prefs ->
+            if (switchToDuo) {
+                prefs[COLOR_STYLE_KEY] = COLOR_STYLE_DUO_MODE
+            } else if (prefs[COLOR_STYLE_KEY] == null) {
+                prefs[COLOR_STYLE_KEY] = COLOR_STYLE_LEGACY_DEFAULT
+            }
+            prefs[DUO_MODE_MIGRATION_PROMPTED_KEY] = true
+        }
     }
 
     suspend fun incrementMixCounter(): Int {

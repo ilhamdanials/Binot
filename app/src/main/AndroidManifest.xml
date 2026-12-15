@@ -64,6 +64,13 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
 
+            <!-- Filter 3: Tangkap audio yang di-share dari aplikasi lain (ACTION_SEND) -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+
         </activity>
         <!-- Crash screen. Se lanza desde CrashHandler en un proceso nuevo
              después de matar el proceso original. exported="false" porque

@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
@@ -77,6 +78,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.obinot.app.ui.theme.DuoCoralDark
+import com.obinot.app.ui.theme.DuoCoralLight
+import com.obinot.app.ui.theme.LocalIsDuoMode
 import io.ratex.RaTeXView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -629,11 +633,11 @@ document.addEventListener("DOMContentLoaded", function() {
                 .fillMaxWidth()
                 .padding(top = 4.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF3A1A1A))
+                .background(MaterialTheme.colorScheme.errorContainer)
                 .padding(10.dp)
         ) {
-            Text("⚠ Mermaid Error", color = Color(0xFFFF6B6B), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text(err, color = Color(0xFFFFAAAA), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Text("⚠ Mermaid Error", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(err, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         }
     }
 }
@@ -756,9 +760,6 @@ private fun parseMarkdownItems(lines: List<String>): List<MarkdownItem> {
 // Main component
 // ============================================================
 
-/** Frases coloreadas por rol (ver utils/ColorSpans); las provee la pantalla de la nota. */
-val LocalColorSpans = androidx.compose.runtime.compositionLocalOf<List<com.obinot.app.utils.ColorSpans.Span>> { emptyList() }
-
 @Composable
 fun MarkdownText(
     text: String,
@@ -818,6 +819,9 @@ fun MarkdownText(
         list
     }
 
+    val isDuoMode = LocalIsDuoMode.current
+    val isLightScheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val duoCoral = if (isLightScheme) DuoCoralLight else DuoCoralDark
     val highlightBgColor = MaterialTheme.colorScheme.tertiaryContainer
     val highlightTextColor = MaterialTheme.colorScheme.onTertiaryContainer
 
@@ -938,7 +942,7 @@ fun MarkdownText(
                                 Text(
                                     text = trimmedLine.removePrefix("# ").trim(),
                                     style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.displaySmall).copy(fontFamily = fontFamily),
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = if (isDuoMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                     modifier = if (compact) Modifier.padding(top = 8.dp, bottom = 4.dp) else Modifier.padding(top = 32.dp, bottom = 16.dp)
                                 )
                             }
@@ -946,7 +950,7 @@ fun MarkdownText(
                                 Text(
                                     text = trimmedLine.removePrefix("## ").trim(),
                                     style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineMedium).copy(fontFamily = fontFamily),
-                                    color = MaterialTheme.colorScheme.secondary,
+                                    color = if (isDuoMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
                                     modifier = if (compact) Modifier.padding(top = 6.dp, bottom = 3.dp) else Modifier.padding(top = 24.dp, bottom = 12.dp)
                                 )
                             }
@@ -954,7 +958,7 @@ fun MarkdownText(
                                 Text(
                                     text = trimmedLine.removePrefix("### ").trim(),
                                     style = (if (compact) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge).copy(fontFamily = fontFamily),
-                                    color = MaterialTheme.colorScheme.tertiary,
+                                    color = if (isDuoMode) duoCoral else MaterialTheme.colorScheme.tertiary,
                                     modifier = if (compact) Modifier.padding(top = 4.dp, bottom = 2.dp) else Modifier.padding(top = 16.dp, bottom = 8.dp)
                                 )
                             }
@@ -1112,6 +1116,7 @@ private fun CodeBlockView(
     language: String?,
     fontFamily: FontFamily
 ) {
+    val isDuoMode = LocalIsDuoMode.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1120,7 +1125,8 @@ private fun CodeBlockView(
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                color = if (isDuoMode) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 shape = RoundedCornerShape(12.dp)
             )
     ) {
@@ -1134,7 +1140,8 @@ private fun CodeBlockView(
                 Text(
                     text = language.lowercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = if (isDuoMode) MaterialTheme.colorScheme.tertiary
+                            else MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -1235,6 +1242,7 @@ private fun BlockQuoteLine(
     lineRegistry: MutableMap<Int, LineLayoutInfo>
 ) {
     val uriHandler = LocalUriHandler.current
+    val isDuoMode = LocalIsDuoMode.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1246,7 +1254,10 @@ private fun BlockQuoteLine(
                 .width(4.dp)
                 .heightIn(min = 24.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                .background(
+                    if (isDuoMode) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.9f)
+                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                )
         )
         Spacer(modifier = Modifier.width(12.dp))
         BasicMarkdownLine(
@@ -1310,21 +1321,23 @@ fun BasicMarkdownLine(
         return
     }
 
-    val colorSpanList = LocalColorSpans.current
+    val isDuoMode = LocalIsDuoMode.current
     val scheme = MaterialTheme.colorScheme
-    val resolvedSpanColors = remember(colorSpanList, scheme) {
-        colorSpanList.map { sp ->
-            sp.text to when (sp.role) {
-                "primary" -> scheme.primary
-                "secondary" -> scheme.secondary
-                "tertiary" -> scheme.tertiary
-                else -> scheme.error
-            }
-        }
-    }
-    val annotatedString = remember(text, lineHighlights, legacyHighlights, highlightQuery, highlightBgColor, highlightTextColor, resolvedSpanColors) {
+    val linkColor = if (isDuoMode) scheme.secondary else scheme.primary
+    val boldColor = scheme.primary
+    val emphasisColor = if (isDuoMode) scheme.tertiary else scheme.secondary
+    val inlineCodeBg = if (isDuoMode) scheme.tertiaryContainer else scheme.surfaceVariant
+    val inlineCodeText = if (isDuoMode) scheme.onTertiaryContainer else scheme.onSurfaceVariant
+    val searchHighlightBg = scheme.secondaryContainer
+    val searchHighlightText = scheme.onSecondaryContainer
+    val annotatedString = remember(
+        text, lineHighlights, legacyHighlights, highlightQuery,
+        highlightBgColor, highlightTextColor,
+        linkColor, boldColor, emphasisColor, inlineCodeBg, inlineCodeText,
+        searchHighlightBg, searchHighlightText
+    ) {
         buildAnnotatedString {
-            val pattern = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_")
+            val pattern = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_|`([^`]+)`")
             var currentIndex = 0
             val matches = pattern.findAll(text)
 
@@ -1339,7 +1352,7 @@ fun BasicMarkdownLine(
                                 url = linkUrl,
                                 styles = TextLinkStyles(
                                     style = SpanStyle(
-                                        color = Color(0xFF64B5F6),
+                                        color = linkColor,
                                         textDecoration = TextDecoration.Underline
                                     )
                                 ),
@@ -1352,18 +1365,29 @@ fun BasicMarkdownLine(
                         }
                     }
                     match.groups[3] != null -> {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) {
                             append(match.groups[3]!!.value)
                         }
                     }
                     match.groups[4] != null -> {
-                        withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                        withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) {
                             append(match.groups[4]!!.value)
                         }
                     }
                     match.groups[5] != null -> {
-                        withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                        withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) {
                             append(match.groups[5]!!.value)
+                        }
+                    }
+                    match.groups[6] != null -> {
+                        withStyle(
+                            SpanStyle(
+                                background = inlineCodeBg,
+                                color = inlineCodeText,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        ) {
+                            append(match.groups[6]!!.value)
                         }
                     }
                 }
@@ -1372,14 +1396,6 @@ fun BasicMarkdownLine(
             append(text.substring(currentIndex))
 
             val plainString = this.toAnnotatedString().text
-            // Colores por rol del tema (metadata de la nota, no viven en el texto).
-            resolvedSpanColors.forEach { (needle, color) ->
-                var at = plainString.indexOf(needle)
-                while (at >= 0) {
-                    addStyle(SpanStyle(color = color), at, at + needle.length)
-                    at = plainString.indexOf(needle, at + needle.length)
-                }
-            }
             val plainLength = plainString.length
 
             lineHighlights.forEach { item ->
@@ -1426,7 +1442,7 @@ fun BasicMarkdownLine(
                 var startIndex = plainLower.indexOf(queryLower)
                 while (startIndex >= 0) {
                     addStyle(
-                        style = SpanStyle(background = Color.Yellow, color = Color.Black),
+                        style = SpanStyle(background = searchHighlightBg, color = searchHighlightText),
                         start = startIndex,
                         end = startIndex + queryLower.length
                     )
@@ -1511,7 +1527,14 @@ private fun InlineMathMarkdownLine(
     modifier: Modifier = Modifier
 ) {
     val segments = remember(text) { splitInlineMathSegments(text) }
-    val textColor = MaterialTheme.colorScheme.onBackground
+    val isDuoMode = LocalIsDuoMode.current
+    val scheme = MaterialTheme.colorScheme
+    val textColor = scheme.onBackground
+    val linkColor = if (isDuoMode) scheme.secondary else scheme.primary
+    val boldColor = scheme.primary
+    val emphasisColor = if (isDuoMode) scheme.tertiary else scheme.secondary
+    val inlineCodeBg = if (isDuoMode) scheme.tertiaryContainer else scheme.surfaceVariant
+    val inlineCodeText = if (isDuoMode) scheme.onTertiaryContainer else scheme.onSurfaceVariant
 
     val inlineContent = remember(segments, textColor) {
         buildMap<String, InlineTextContent> {
@@ -1537,12 +1560,16 @@ private fun InlineMathMarkdownLine(
         }
     }
 
-    val annotatedString = remember(segments, lineHighlights, legacyHighlights, highlightQuery, highlightBgColor, highlightTextColor, textColor) {
+    val annotatedString = remember(
+        segments, lineHighlights, legacyHighlights, highlightQuery,
+        highlightBgColor, highlightTextColor, textColor,
+        linkColor, boldColor, emphasisColor, inlineCodeBg, inlineCodeText
+    ) {
         buildAnnotatedString {
             segments.forEachIndexed { idx, seg ->
                 when (seg.kind) {
                     InlineSegmentKind.TEXT -> {
-                        val pattern = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_")
+                        val pattern = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_|`([^`]+)`")
                         var currentIndex = 0
                         val matches = pattern.findAll(seg.text)
                         for (match in matches) {
@@ -1556,7 +1583,7 @@ private fun InlineMathMarkdownLine(
                                             url = linkUrl,
                                             styles = TextLinkStyles(
                                                 style = SpanStyle(
-                                                    color = Color(0xFF64B5F6),
+                                                    color = linkColor,
                                                     textDecoration = TextDecoration.Underline
                                                 )
                                             ),
@@ -1568,9 +1595,16 @@ private fun InlineMathMarkdownLine(
                                         append(linkText)
                                     }
                                 }
-                                match.groups[3] != null -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(match.groups[3]!!.value) }
-                                match.groups[4] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(match.groups[4]!!.value) }
-                                match.groups[5] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(match.groups[5]!!.value) }
+                                match.groups[3] != null -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) { append(match.groups[3]!!.value) }
+                                match.groups[4] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) { append(match.groups[4]!!.value) }
+                                match.groups[5] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) { append(match.groups[5]!!.value) }
+                                match.groups[6] != null -> withStyle(
+                                    SpanStyle(
+                                        background = inlineCodeBg,
+                                        color = inlineCodeText,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                ) { append(match.groups[6]!!.value) }
                             }
                             currentIndex = match.range.last + 1
                         }

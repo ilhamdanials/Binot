@@ -1343,10 +1343,6 @@ fun ResultScreen(
                                                     val cleanSummary = remember(note!!.summary) {
                                                         note!!.summary!!.replace(Regex("<!--BINOT_META:.*?-->"), "").trimEnd()
                                                     }
-                                                    androidx.compose.runtime.CompositionLocalProvider(
-                                                        com.obinot.app.ui.components.LocalColorSpans provides
-                                                            remember(note!!.colorSpans) { com.obinot.app.utils.ColorSpans.parse(note!!.colorSpans) }
-                                                    ) {
                                                     MarkdownText(
                                                         text = cleanSummary,
                                                         scrollState = markdownScrollState,
@@ -1374,7 +1370,6 @@ fun ResultScreen(
                                                         modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
                                                         topPadding = headerHeightDp
                                                     )
-                                                    }
                                                 }
                                             }
                                         }

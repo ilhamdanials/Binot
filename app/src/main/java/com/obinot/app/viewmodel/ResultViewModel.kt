@@ -1066,7 +1066,7 @@ class ResultViewModel(
                 val processedText = router.generateTextWithFallback(
                     capability = ProviderCapability.QUALITY,
                     apiKeys = apiKeys,
-                    systemPrompt = systemPrompt + "\n" + com.obinot.app.utils.ColorSpans.PROMPT_HINT,
+                    systemPrompt = systemPrompt,
                     userPrompt = userContent,
                     preferredProviderId = preferred
                 )
@@ -1074,11 +1074,11 @@ class ResultViewModel(
                 launch(Dispatchers.Main) {
                     if (processedText != null) {
                         val cleanedText = processedText.trim().removeSurrounding("'", "'").removeSurrounding("\"", "\"")
-                        // Los colores {c:rol}...{/c} se extraen a metadata; el summary queda limpio.
-                        val (colorlessText, colorJson) = com.obinot.app.utils.ColorSpans.extract(cleanedText)
-                        val finalOutput = colorlessText + "\n\n" + metaTag
+                        // El summary se guarda tal cual (Markdown estándar); el color
+                        // se deriva del MaterialTheme en el renderer, no del texto.
+                        val finalOutput = cleanedText + "\n\n" + metaTag
 
-                        val updatedNote = currentNote.copy(summary = finalOutput, colorSpans = colorJson, timestamp = System.currentTimeMillis())
+                        val updatedNote = currentNote.copy(summary = finalOutput, colorSpans = null, timestamp = System.currentTimeMillis())
                         _note.value = updatedNote
                         noteRepository.update(updatedNote)
                     } else {

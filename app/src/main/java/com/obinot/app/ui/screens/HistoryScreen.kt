@@ -122,6 +122,7 @@ import com.obinot.app.data.LabelEntity
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyIconButton
+import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.ui.components.BouncyToggleButton
 import com.obinot.app.ui.components.MarkdownText
 import com.obinot.app.ui.components.bouncyClickable
@@ -1225,47 +1226,114 @@ fun HistoryScreen(
             }
         }
         val updateScrollState = rememberScrollState()
+        val updateSheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { it != SheetValue.Hidden }
+        )
 
         FrostedModalBottomSheet(
-            onDismissRequest = { viewModel.dismissUpdateNotification() },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            // Intentionally non-dismissible: outside taps, back press and drag
+            // gestures are ignored. The user closes it explicitly with "Later".
+            onDismissRequest = {},
+            sheetState = updateSheetState,
+            sheetGesturesEnabled = false
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.75f)
-                    .padding(horizontal = 24.dp)
+                    .fillMaxHeight(0.84f)
+                    .padding(horizontal = 20.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.NewReleases, contentDescription = stringResource(R.string.update_icon_cd), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(stringResource(R.string.update_available_title), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.NewReleases,
+                                contentDescription = stringResource(R.string.update_icon_cd),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.update_available_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = latestRelease!!.tag_name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            val releaseDate = remember(latestRelease!!.published_at) {
+                                formatReleaseDate(latestRelease!!.published_at)
+                            }
+                            if (releaseDate != null) {
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = stringResource(R.string.update_released_on, releaseDate),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(stringResource(R.string.update_version_ready, latestRelease!!.tag_name), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                 Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    stringResource(R.string.update_changelog_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(16.dp)
+                        )
                         .nestedScroll(scrollWall)
                 ) {
                     MarkdownText(
-                        text = latestRelease!!.body ?: stringResource(R.string.update_default_body),
+                        text = latestRelease!!.body?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.update_default_body),
                         scrollState = updateScrollState,
                         highlightsInfo = null,
                         onSavedHighlightClick = { _, _, _, _, _ -> },
                         onResolveSelection = { null },
                         highlightQuery = "",
                         fontFamily = FontFamily.SansSerif,
-                        modifier = Modifier.fillMaxSize().padding(16.dp)
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 18.dp, vertical = 16.dp)
                     )
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
-                Button(
+                BouncyButton(
                     onClick = {
                         val apkUrl = latestRelease!!.assets?.firstOrNull()?.browser_download_url ?: latestRelease!!.html_url
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)))
@@ -1273,17 +1341,36 @@ fun HistoryScreen(
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) { Text(stringResource(R.string.update_download_button)) }
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedButton(
+                Spacer(modifier = Modifier.height(10.dp))
+                BouncyOutlinedButton(
                     onClick = {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestRelease!!.html_url)))
                         viewModel.dismissUpdateNotification()
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) { Text(stringResource(R.string.update_view_github)) }
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+                BouncyOutlinedButton(
+                    onClick = { viewModel.dismissUpdateNotification() },
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) { Text(stringResource(R.string.update_later)) }
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
+}
+
+/** Formats GitHub's ISO-8601 `published_at` into a short local date, or null if unavailable. */
+private fun formatReleaseDate(isoDate: String?): String? {
+    if (isoDate.isNullOrBlank()) return null
+    return try {
+        val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+        val parsed = parser.parse(isoDate) ?: return null
+        java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).format(parsed)
+    } catch (_: Exception) {
+        isoDate.take(10).takeIf { it.isNotBlank() }
     }
 }
 

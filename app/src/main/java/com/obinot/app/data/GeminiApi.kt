@@ -108,7 +108,8 @@ data class GithubRelease(
     val name: String? = null,
     val body: String? = null,
     val html_url: String? = null,
-    val assets: List<GithubAsset>? = null
+    val assets: List<GithubAsset>? = null,
+    val published_at: String? = null
 )
 
 data class GithubAsset(
