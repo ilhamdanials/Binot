@@ -1159,26 +1159,26 @@ sealed class DiagramException: kotlin.Exception() {
     
     class Parse(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : DiagramException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class Render(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : DiagramException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class Internal(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : DiagramException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
 
@@ -1215,17 +1215,17 @@ public object FfiConverterTypeDiagramError : FfiConverterRustBuffer<DiagramExcep
             is DiagramException.Parse -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is DiagramException.Render -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is DiagramException.Internal -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
         }
     }
@@ -1234,17 +1234,17 @@ public object FfiConverterTypeDiagramError : FfiConverterRustBuffer<DiagramExcep
         when(value) {
             is DiagramException.Parse -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is DiagramException.Render -> {
                 buf.putInt(2)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is DiagramException.Internal -> {
                 buf.putInt(3)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }

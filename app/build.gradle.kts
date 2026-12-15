@@ -72,7 +72,6 @@ val cargoNdkBuild = tasks.register<Exec>("cargoNdkBuild") {
     "-t", "arm64-v8a",
     "-t", "armeabi-v7a",
     "-t", "x86_64",
-    "-p", "24",
     "-o", outDir.absolutePath,
     "build", "--release"
   )

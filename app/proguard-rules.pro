@@ -82,3 +82,15 @@
 -keep class com.obinot.app.MainActivity { *; }
 -keep class com.obinot.app.BinotApplication { *; }
 -keep class com.obinot.app.utils.RecordingService { *; }
+
+# ---------- KMP shared core ----------
+-keep class com.obinot.core.** { *; }
+-keepclassmembers class com.obinot.core.** { *; }
+-dontwarn com.obinot.core.**
+
+# ---------- JNA / UniFFI (Rust diagrams) ----------
+-keep class com.sun.jna.** { *; }
+-keepclassmembers class * extends com.sun.jna.** { public *; }
+-keepclassmembers class com.obinot.core.diagrams.** { *; }
+-dontwarn com.sun.jna.**
+-dontwarn java.awt.**

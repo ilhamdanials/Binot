@@ -38,12 +38,12 @@ impl Default for DiagramTheme {
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum DiagramError {
-    #[error("parse error: {message}")]
-    Parse { message: String },
-    #[error("render error: {message}")]
-    Render { message: String },
-    #[error("internal error: {message}")]
-    Internal { message: String },
+    #[error("parse error: {detail}")]
+    Parse { detail: String },
+    #[error("render error: {detail}")]
+    Render { detail: String },
+    #[error("internal error: {detail}")]
+    Internal { detail: String },
 }
 
 /// Render Mermaid source to a self-contained SVG string.
@@ -54,7 +54,7 @@ pub enum DiagramError {
 pub fn render_mermaid(code: String, theme: DiagramTheme) -> Result<String, DiagramError> {
     if code.trim().is_empty() {
         return Err(DiagramError::Parse {
-            message: "diagram source is empty".to_string(),
+            detail: "diagram source is empty".to_string(),
         });
     }
     let mermaid_theme = to_mermaid_theme(&theme);
@@ -62,10 +62,10 @@ pub fn render_mermaid(code: String, theme: DiagramTheme) -> Result<String, Diagr
     match outcome {
         Ok(Ok(svg)) => Ok(svg),
         Ok(Err(err)) => Err(DiagramError::Render {
-            message: err.to_string(),
+            detail: err.to_string(),
         }),
         Err(_) => Err(DiagramError::Internal {
-            message: "mermaid renderer panicked".to_string(),
+            detail: "mermaid renderer panicked".to_string(),
         }),
     }
 }
