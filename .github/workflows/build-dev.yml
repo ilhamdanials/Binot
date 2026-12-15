@@ -8,18 +8,19 @@ on:
   pull_request:
     branches:
       - 'dev'
+  workflow_dispatch:
 
-# Allow only one concurrent release build to avoid colliding on tag/state
+# Cancel older dev builds when a new commit is pushed
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: dev-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     name: Build Signed APK
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # required to create the GitHub Release
+      contents: write
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
@@ -29,23 +30,17 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: gradle
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.7.1'
+          cache-read-only: false
 
       - name: Create debug keystore
         # Used as a fallback if no upload keystore secrets are configured.
         run: |
-          keytool -genkeypair \
-            -alias androiddebugkey \
-            -keyalg RSA -keysize 2048 \
-            -validity 10000 \
-            -storepass android -keypass android \
-            -keystore debug.keystore \
-            -dname "CN=Android Debug,O=Android,C=US"
+          keytool -genkeypair             -alias androiddebugkey             -keyalg RSA -keysize 2048             -validity 10000             -storepass android -keypass android             -keystore debug.keystore             -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Decode release keystore
         env:
@@ -63,7 +58,8 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle assembleRelease --no-daemon
+        run: |
+          gradle assembleRelease             --no-daemon             --build-cache             --configuration-cache             --parallel             -Dorg.gradle.jvmargs="-Xmx4g -XX:+UseParallelGC"
 
       - name: Locate APK
         id: locate
@@ -77,3 +73,4 @@ jobs:
         with:
           name: app-release
           path: ${{ steps.locate.outputs.apk_path }}
+          retention-days: 7
