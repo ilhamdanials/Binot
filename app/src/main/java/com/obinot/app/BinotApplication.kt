@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.room.Room
 import coil.ImageLoader
 import coil.ImageLoaderFactory
-import coil.svg.SvgDecoder
+import coil.decode.SvgDecoder
 import com.obinot.app.data.AppDatabase
 import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteImagesRepository
