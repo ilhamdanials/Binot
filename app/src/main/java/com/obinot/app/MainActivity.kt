@@ -10,22 +10,34 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import com.obinot.app.ui.components.LocalBlurEnabled
 import com.obinot.app.ui.components.LocalBottomBarInset
 import com.obinot.app.ui.components.LocalFrostedBackdrop
+import com.obinot.app.ui.components.bouncyClickable
 import com.obinot.app.ui.components.frostedSource
 import com.obinot.app.ui.components.frostedSurface
 import com.obinot.app.ui.components.isLiveBlurSupported
@@ -33,8 +45,6 @@ import com.obinot.app.ui.components.rememberFrostedBackdrop
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
@@ -51,10 +61,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.core.os.LocaleListCompat
@@ -72,8 +86,13 @@ import com.obinot.app.ui.screens.RecordScreen
 import com.obinot.app.ui.screens.ResultScreen
 import com.obinot.app.ui.screens.SettingsScreen
 import com.obinot.app.ui.screens.TrashScreen
+import com.obinot.app.ui.screens.settings.AiSettingsScreen
+import com.obinot.app.ui.screens.settings.AppearanceSettingsScreen
+import com.obinot.app.ui.screens.settings.AudioShareSettingsScreen
+import com.obinot.app.ui.screens.settings.BackupAboutSettingsScreen
 import com.obinot.app.ui.theme.BinotTheme
 import com.obinot.app.ui.theme.ColorStyle
+import com.obinot.app.ui.theme.LocalIsDuoMode
 import com.obinot.app.utils.ImportExportHelper
 import com.obinot.app.viewmodel.HistoryViewModel
 import com.obinot.app.viewmodel.RecordViewModel
@@ -228,7 +247,6 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
     val storedColorStyle by settingsViewModel.storedColorStyle.collectAsState()
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
 
     // Aplica el idioma cada vez que cambia el flow. AppCompat recrea la activity
     // automáticamente cuando el tag efectivamente cambia; con la guarda del
@@ -338,60 +356,27 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             if (currentRoute in listOf("record", "history", "settings")) {
-                ShortNavigationBar(
-                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    modifier = Modifier.frostedSurface(
-                        backdrop = frostedBackdrop,
-                        shape = androidx.compose.ui.graphics.RectangleShape,
-                        tint = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
-                        fallbackColor = MaterialTheme.colorScheme.surfaceContainer
-                    )
-                ) {
-                    ShortNavigationBarItem(
-                        selected = currentRoute == "record",
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            navController.navigate("record") {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(Icons.Default.Mic, contentDescription = stringResource(R.string.nav_record)) },
-                        label = { Text(stringResource(R.string.nav_record)) }
-                    )
-                    ShortNavigationBarItem(
-                        selected = currentRoute == "history",
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            navController.navigate("history") {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(Icons.Default.History, contentDescription = stringResource(R.string.nav_history)) },
-                        label = { Text(stringResource(R.string.nav_history)) }
-                    )
-                    ShortNavigationBarItem(
-                        selected = currentRoute == "settings",
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            navController.navigate("settings") {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_settings)) },
-                        label = { Text(stringResource(R.string.nav_settings)) }
-                    )
-                }
+                FloatingPillNavBar(
+                    currentRoute = currentRoute,
+                    onNavigate = { route ->
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                )
             }
         }
     ) { innerPadding ->
         androidx.compose.runtime.CompositionLocalProvider(
-            LocalBottomBarInset provides (if (useFrostedBar && currentRoute in listOf("record", "history", "settings")) innerPadding.calculateBottomPadding() else 0.dp)
+            // innerPadding already accounts for the floating pill height plus its
+            // bottom/navigation-bar margins, so screens clear it cleanly.
+            LocalBottomBarInset provides (
+                if (useFrostedBar && currentRoute in listOf("record", "history", "settings"))
+                    innerPadding.calculateBottomPadding()
+                else 0.dp
+            )
         ) {
         SharedTransitionLayout {
             NavHost(
@@ -457,6 +442,7 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                     val recordMode by settingsViewModel.recordMode.collectAsState()
                     val aiProvider by settingsViewModel.aiProvider.collectAsState()
                     val useNativePicker by settingsViewModel.nativePickerEnabled.collectAsState()
+                    val profileAvatarPath by settingsViewModel.profileAvatarPath.collectAsState()
 
                     val recordViewModel: RecordViewModel = viewModel(
                         factory = RecordViewModel.provideFactory(
@@ -485,7 +471,15 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                                 labelRepository = appContainer.labelRepository
                             )
                         },
-                        useNativePicker = useNativePicker
+                        useNativePicker = useNativePicker,
+                        profileAvatarPath = profileAvatarPath,
+                        onPickProfileAvatar = { uri ->
+                            settingsViewModel.saveProfileAvatar(context.applicationContext, uri)
+                        },
+                        onClearProfileAvatar = {
+                            settingsViewModel.clearProfileAvatar(context.applicationContext)
+                        },
+                        onSaveProfileName = { name -> settingsViewModel.saveUserName(name) }
                     )
                 }
                 composable("history") {
@@ -528,13 +522,72 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                 }
                 composable("settings") {
                     SettingsScreen(
-                        viewModel = settingsViewModel,
                         animatedVisibilityScope = this@composable,
+                        onOpenAi = { navController.navigate("settings/ai") },
+                        onOpenAppearance = { navController.navigate("settings/appearance") },
+                        onOpenAudioShare = { navController.navigate("settings/audio") },
+                        onOpenBackupAbout = { navController.navigate("settings/backup") }
+                    )
+                }
+                composable("settings/ai") {
+                    val settingsVm: SettingsViewModel = viewModel(
+                        factory = SettingsViewModel.provideFactory(
+                            appContainer.settingsRepository,
+                            appContainer.noteRepository,
+                            appContainer.labelRepository
+                        )
+                    )
+                    AiSettingsScreen(
+                        viewModel = settingsVm,
+                        animatedVisibilityScope = this@composable,
+                        onNavigateBack = { navController.popBackStack() }
+                    )
+                }
+                composable("settings/appearance") {
+                    val settingsVm: SettingsViewModel = viewModel(
+                        factory = SettingsViewModel.provideFactory(
+                            appContainer.settingsRepository,
+                            appContainer.noteRepository,
+                            appContainer.labelRepository
+                        )
+                    )
+                    AppearanceSettingsScreen(
+                        viewModel = settingsVm,
+                        animatedVisibilityScope = this@composable,
+                        onNavigateBack = { navController.popBackStack() }
+                    )
+                }
+                composable("settings/audio") {
+                    val settingsVm: SettingsViewModel = viewModel(
+                        factory = SettingsViewModel.provideFactory(
+                            appContainer.settingsRepository,
+                            appContainer.noteRepository,
+                            appContainer.labelRepository
+                        )
+                    )
+                    AudioShareSettingsScreen(
+                        viewModel = settingsVm,
+                        animatedVisibilityScope = this@composable,
+                        onNavigateBack = { navController.popBackStack() },
                         isRecording = isRecordingGlobal,
                         onDiscardRecording = {
                             val path = appContainer.audioRecorderManager.stopRecording()
                             if (path != null) try { java.io.File(path).delete() } catch (e: Exception) {}
                         }
+                    )
+                }
+                composable("settings/backup") {
+                    val settingsVm: SettingsViewModel = viewModel(
+                        factory = SettingsViewModel.provideFactory(
+                            appContainer.settingsRepository,
+                            appContainer.noteRepository,
+                            appContainer.labelRepository
+                        )
+                    )
+                    BackupAboutSettingsScreen(
+                        viewModel = settingsVm,
+                        animatedVisibilityScope = this@composable,
+                        onNavigateBack = { navController.popBackStack() }
                     )
                 }
                 composable("result/{noteId}") { backStackEntry ->
@@ -581,5 +634,102 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
         }
         }
     }
+    }
+}
+
+
+/** Expressive floating pill navigation bar, detached from the screen edges. */
+@Composable
+private fun FloatingPillNavBar(
+    currentRoute: String?,
+    onNavigate: (String) -> Unit
+) {
+    val haptics = LocalHapticFeedback.current
+    val backdrop = LocalFrostedBackdrop.current
+    val isDuo = LocalIsDuoMode.current
+    val shape = RoundedCornerShape(32.dp)
+    val selectedContainer = if (isDuo) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.primaryContainer
+    val selectedContent = if (isDuo) MaterialTheme.colorScheme.onSecondaryContainer
+                          else MaterialTheme.colorScheme.onPrimaryContainer
+    val items = listOf(
+        Triple("record", Icons.Default.Mic, R.string.nav_record),
+        Triple("history", Icons.Default.History, R.string.nav_history),
+        Triple("settings", Icons.Default.Settings, R.string.nav_settings)
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 16.dp)
+            .height(68.dp)
+            .shadow(elevation = 16.dp, shape = shape, clip = false)
+            .then(
+                if (backdrop != null) {
+                    Modifier.frostedSurface(
+                        backdrop = backdrop,
+                        shape = shape,
+                        tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                        fallbackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        radius = 28.dp
+                    )
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                }
+            )
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                shape = shape
+            )
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { (route, icon, labelRes) ->
+            val selected = currentRoute == route
+            val pillColor by animateColorAsState(
+                targetValue = if (selected) selectedContainer else Color.Transparent,
+                animationSpec = spring(dampingRatio = 0.75f, stiffness = 900f),
+                label = "nav_pill_$route"
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (selected) selectedContent else MaterialTheme.colorScheme.onSurfaceVariant,
+                animationSpec = spring(dampingRatio = 1f, stiffness = 1200f),
+                label = "nav_content_$route"
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(pillColor)
+                    .bouncyClickable(pressedScale = 0.90f) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onNavigate(route)
+                    }
+                    .padding(horizontal = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = stringResource(labelRes),
+                    tint = contentColor,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }

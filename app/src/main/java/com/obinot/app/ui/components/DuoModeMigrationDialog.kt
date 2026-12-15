@@ -20,10 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Contrast
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -143,7 +141,7 @@ fun DuoModeMigrationDialog(
                 )
                 Spacer(modifier = Modifier.height(24.dp))
 
-                Button(
+                BouncyButton(
                     onClick = {
                         if (!choiceMade) {
                             choiceMade = true
@@ -151,13 +149,12 @@ fun DuoModeMigrationDialog(
                         }
                     },
                     enabled = !choiceMade,
-                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().height(52.dp)
                 ) {
                     Text(stringResource(R.string.duo_migration_switch))
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
+                BouncyOutlinedButton(
                     onClick = {
                         if (!choiceMade) {
                             choiceMade = true
@@ -165,7 +162,6 @@ fun DuoModeMigrationDialog(
                         }
                     },
                     enabled = !choiceMade,
-                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().height(52.dp)
                 ) {
                     Text(stringResource(R.string.duo_migration_keep))

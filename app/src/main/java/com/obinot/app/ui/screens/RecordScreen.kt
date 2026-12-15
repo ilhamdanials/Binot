@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -70,9 +71,15 @@ import androidx.core.content.ContextCompat
 import com.obinot.app.R
 import com.obinot.app.ui.components.AudioFilePickerSheet
 import com.obinot.app.ui.components.BouncyButton
+import com.obinot.app.ui.components.BouncyOutlinedButton
+import com.obinot.app.ui.components.ProfileAvatar
+import com.obinot.app.ui.components.bouncyClickable
 import com.obinot.app.ui.components.observeBouncyPress
 import com.obinot.app.viewmodel.RecordViewModel
 import com.obinot.app.ui.components.AudioWaveform
+import com.obinot.app.ui.theme.DuoCoralDark
+import com.obinot.app.ui.theme.DuoCoralLight
+import com.obinot.app.ui.theme.LocalIsDuoMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -89,7 +96,11 @@ fun RecordScreen(
     sharedTransitionScope: SharedTransitionScope,
     onNoteClick: (Int) -> Unit,
     onImportFile: suspend (Uri) -> Int? = { null },
-    useNativePicker: Boolean = false
+    useNativePicker: Boolean = false,
+    profileAvatarPath: String? = null,
+    onPickProfileAvatar: (Uri) -> Unit = {},
+    onClearProfileAvatar: () -> Unit = {},
+    onSaveProfileName: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -97,6 +108,22 @@ fun RecordScreen(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     val isAppInLightMode = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val isDuoMode = LocalIsDuoMode.current
+    val noteCardBackground = if (isDuoMode) {
+        if (isAppInLightMode) Color(0xFFF7F7F7) else Color(0xFF1A1A1A)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val noteCardTitleColor = if (isDuoMode) {
+        if (isAppInLightMode) Color(0xFF111111) else Color(0xFFF5F5F5)
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val noteCardSecondaryColor = if (isDuoMode) {
+        if (isAppInLightMode) Color(0xFF55555E) else Color(0xFFB8B8C2)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     val isRecording by viewModel.isRecording.collectAsState()
     val isPaused by viewModel.isPaused.collectAsState()
@@ -126,8 +153,13 @@ fun RecordScreen(
     var easterEggAnswer by remember { mutableStateOf("") }
     var showLovePopup by remember { mutableStateOf(false) }
     var showAudioPicker by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
     var isDragHovering by remember { mutableStateOf(false) }
+
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onPickProfileAvatar(uri)
+    }
 
     var hasPermission by remember {
         mutableStateOf(
@@ -306,6 +338,9 @@ fun RecordScreen(
                                     easterEggAnswer = ""
                                 }
                             },
+                            userName = userName,
+                            profileAvatarPath = profileAvatarPath,
+                            onProfileClick = { showProfileDialog = true },
                             horizontalPadding = 24.dp
                         )
 
@@ -361,6 +396,10 @@ fun RecordScreen(
                             ) {
                                 items(visibleNotes, key = { it.id }) { note ->
                                     val displayTitle = if (note.title.isBlank()) stringResource(R.string.trash_empty_note) else note.title
+                                    val previewText = remember(note.summary, note.rawText) {
+                                        notePreviewText(note.summary, note.rawText)
+                                    }
+                                    val timeText = remember(note.timestamp) { formatNoteTime(note.timestamp) }
 
                                     val noteInteraction = remember { MutableInteractionSource() }
                                     val noteScale = remember { Animatable(1f) }
@@ -387,7 +426,7 @@ fun RecordScreen(
                                                     boundsTransform = { _, _ -> tween(300) }
                                                 )
                                                 .clip(RoundedCornerShape(20.dp))
-                                                .background(MaterialTheme.colorScheme.surface)
+                                                .background(noteCardBackground)
                                                 .clickable(
                                                     interactionSource = noteInteraction,
                                                     indication = null,
@@ -396,14 +435,32 @@ fun RecordScreen(
                                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                                             contentAlignment = Alignment.CenterStart
                                         ) {
-                                            Text(
-                                                text = displayTitle,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = if (isAppInLightMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                Text(
+                                                    text = displayTitle,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = noteCardTitleColor,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (previewText.isNotEmpty()) {
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Text(
+                                                        text = previewText,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = noteCardSecondaryColor,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = timeText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = noteCardSecondaryColor
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -507,6 +564,9 @@ fun RecordScreen(
                                         easterEggAnswer = ""
                                     }
                                 },
+                                userName = userName,
+                                profileAvatarPath = profileAvatarPath,
+                                onProfileClick = { showProfileDialog = true },
                                 horizontalPadding = 24.dp
                             )
 
@@ -569,7 +629,7 @@ fun RecordScreen(
                                                             boundsTransform = { _, _ -> tween(300) }
                                                         )
                                                         .clip(RoundedCornerShape(32.dp))
-                                                        .background(MaterialTheme.colorScheme.surface)
+                                                        .background(noteCardBackground)
                                                         .clickable(
                                                             interactionSource = noteInteraction,
                                                             indication = null,
@@ -585,7 +645,7 @@ fun RecordScreen(
                                                     Text(
                                                         text = displayTitle,
                                                         style = MaterialTheme.typography.titleMedium,
-                                                        color = if (isAppInLightMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                                                        color = noteCardTitleColor,
                                                         fontWeight = FontWeight.Bold,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
@@ -880,14 +940,15 @@ fun RecordScreen(
                 }
             },
             confirmButton = {
-                FilledTonalButton(
+                BouncyButton(
                     onClick = {
                         if (easterEggAnswer.trim().equals("smarky", ignoreCase = true)) {
                             showEasterEggDialog = false
                             showLovePopup = true
                         }
                         easterEggAnswer = ""
-                    }
+                    },
+                    colors = ButtonDefaults.filledTonalButtonColors()
                 ) {
                     Text(stringResource(R.string.record_egg_submit))
                 }
@@ -954,6 +1015,100 @@ fun RecordScreen(
             }
         )
     }
+
+    if (showProfileDialog) {
+        ProfileCustomizationDialog(
+            userName = userName,
+            profileAvatarPath = profileAvatarPath,
+            onChoosePhoto = {
+                avatarPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onRemovePhoto = onClearProfileAvatar,
+            onSaveName = onSaveProfileName,
+            onDismiss = { showProfileDialog = false }
+        )
+    }
+}
+
+/** Preview plano y corto para las cards del carrusel de notas recientes. */
+private fun notePreviewText(summary: String?, rawText: String): String {
+    val source = (summary?.takeIf { it.isNotBlank() } ?: rawText)
+        .replace(Regex("<!--BINOT_META:.*?-->"), " ")
+        .replace(Regex("[#>*_`~\\[\\]()!|-]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    if (source.isEmpty() || source.equals("Pending Transcription", ignoreCase = true)) return ""
+    return source.take(140)
+}
+
+private fun formatNoteTime(timestamp: Long): String =
+    java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault())
+        .format(java.util.Date(timestamp))
+
+@Composable
+private fun ProfileCustomizationDialog(
+    userName: String,
+    profileAvatarPath: String?,
+    onChoosePhoto: () -> Unit,
+    onRemovePhoto: () -> Unit,
+    onSaveName: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var nameInput by remember(userName) { mutableStateOf(userName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(R.string.profile_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                ProfileAvatar(
+                    imagePath = profileAvatarPath,
+                    userName = nameInput.ifBlank { userName },
+                    size = 84.dp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BouncyButton(onClick = onChoosePhoto) {
+                        Text(stringResource(R.string.profile_choose_photo))
+                    }
+                    if (!profileAvatarPath.isNullOrBlank()) {
+                        BouncyOutlinedButton(onClick = onRemovePhoto) {
+                            Text(stringResource(R.string.profile_remove_photo))
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    label = { Text(stringResource(R.string.settings_your_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            BouncyButton(onClick = {
+                if (nameInput.trim() != userName) onSaveName(nameInput.trim())
+                onDismiss()
+            }) {
+                Text(stringResource(R.string.settings_save_name))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.common_cancel))
+            }
+        }
+    )
 }
 
 /**
@@ -971,6 +1126,9 @@ private fun RecordScreenGreetingBlock(
     isRecording: Boolean,
     isPaused: Boolean,
     onGreetingTap: () -> Unit,
+    userName: String,
+    profileAvatarPath: String?,
+    onProfileClick: () -> Unit,
     horizontalPadding: Dp = 24.dp
 ) {
     var visible by remember { mutableStateOf(false) }
@@ -1009,17 +1167,36 @@ private fun RecordScreenGreetingBlock(
                 translationY = greetingOffset
             }
     ) {
-        Text(
-            text = greetingText,
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Start,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
+                .fillMaxWidth()
                 .padding(horizontal = horizontalPadding)
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = { onGreetingTap() })
-                }
-        )
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .bouncyClickable(pressedScale = 0.94f) { onProfileClick() }
+            ) {
+                ProfileAvatar(
+                    imagePath = profileAvatarPath,
+                    userName = userName,
+                    size = 52.dp
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = greetingText,
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Start,
+                modifier = Modifier
+                    .weight(1f)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { onGreetingTap() })
+                    }
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
 
         Surface(
@@ -1313,14 +1490,29 @@ private fun RecordScreenActionButtons(
 @Composable
 private fun M3ExpressiveBackground() {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val isDuoMode = LocalIsDuoMode.current
     val secondaryColor = MaterialTheme.colorScheme.secondary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
-    val sparkleColor = MaterialTheme.colorScheme.primary
+    val coralColor = if (isDark) DuoCoralDark else DuoCoralLight
+    val sparkleColor = if (isDuoMode) secondaryColor else MaterialTheme.colorScheme.primary
 
     val blurEnabled = com.obinot.app.ui.components.LocalBlurEnabled.current
 
-    val secondaryAlpha = if (isDark) 0.18f else 0.10f
-    val tertiaryAlpha = if (isDark) 0.14f else 0.08f
+    // Duo Mode: más energía cromática en el glow ambiental sin tocar las
+    // superficies estructurales (que siguen siendo B&W).
+    val secondaryAlpha = when {
+        isDuoMode && isDark -> 0.42f
+        isDuoMode -> 0.24f
+        isDark -> 0.18f
+        else -> 0.10f
+    }
+    val tertiaryAlpha = when {
+        isDuoMode && isDark -> 0.34f
+        isDuoMode -> 0.18f
+        isDark -> 0.14f
+        else -> 0.08f
+    }
+    val coralAlpha = if (isDuoMode) (if (isDark) 0.22f else 0.12f) else 0f
 
     val infinite = rememberInfiniteTransition(label = "bg_drift")
     val phaseA by infinite.animateFloat(
@@ -1346,6 +1538,20 @@ private fun M3ExpressiveBackground() {
         val w = size.width
         val h = size.height
         val baseRadius = 0.5f * minOf(w, h)
+
+        if (isDuoMode) {
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        secondaryColor.copy(alpha = if (isDark) 0.16f else 0.10f),
+                        Color.Transparent,
+                        tertiaryColor.copy(alpha = if (isDark) 0.14f else 0.08f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h)
+                )
+            )
+        }
 
         val ampAx = w * 0.25f
         val ampAy = h * 0.15f
@@ -1391,12 +1597,32 @@ private fun M3ExpressiveBackground() {
             radius = radiusB
         )
 
+        // Tercer glow (coral) solo en Duo Mode para dar más vida al fondo.
+        if (isDuoMode && coralAlpha > 0f) {
+            val cxC = w * 0.80f + kotlin.math.cos(phaseB * 0.85f) * (w * 0.16f)
+            val cyC = h * 0.52f + kotlin.math.sin(phaseA * 0.75f) * (h * 0.20f)
+            val radiusC = baseRadius * 0.85f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to coralColor.copy(alpha = coralAlpha),
+                        0.55f to coralColor.copy(alpha = coralAlpha * 0.30f),
+                        1.0f to Color.Transparent
+                    ),
+                    center = Offset(cxC, cyC),
+                    radius = radiusC
+                ),
+                center = Offset(cxC, cyC),
+                radius = radiusC
+            )
+        }
+
         // Sparkles sutiles. Solo se activan con blur on, así apagar el blur
         // para performance también apaga el costo de las partículas.
         if (blurEnabled) {
             drawRecordSparkles(
                 color = sparkleColor,
-                count = 30,
+                count = if (isDuoMode) 42 else 30,
                 timePhase = phaseA / (2 * Math.PI).toFloat()
             )
         }

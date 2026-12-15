@@ -57,6 +57,9 @@ class SettingsRepository(private val context: Context) {
         val COLOR_STYLE_KEY = intPreferencesKey("color_style")
         val DUO_MODE_MIGRATION_PROMPTED_KEY = booleanPreferencesKey("duo_mode_migration_prompted")
 
+        /** Ruta local app-internal de la foto de perfil (filesDir/avatar.jpg). */
+        val PROFILE_AVATAR_PATH_KEY = stringPreferencesKey("profile_avatar_path")
+
         /** Default nuevo (fresh installs): Duo Mode, último índice del enum ColorStyle. */
         const val COLOR_STYLE_DUO_MODE = 7
 
@@ -189,6 +192,7 @@ class SettingsRepository(private val context: Context) {
     val appLanguageFlow: Flow<String> = context.dataStore.data.map { it[APP_LANGUAGE_KEY] ?: "device" }
     val autoProcessFlow: Flow<Boolean> = context.dataStore.data.map { it[AUTO_PROCESS_KEY] ?: true }
     val readingFontFlow: Flow<Int> = context.dataStore.data.map { it[READING_FONT_KEY] ?: 0 }
+    val profileAvatarPathFlow: Flow<String?> = context.dataStore.data.map { it[PROFILE_AVATAR_PATH_KEY] }
 
     // --- Key rotation flags ---
     val keyRotationEnabledFlow: Flow<Boolean> = context.dataStore.data.map { it[KEY_ROTATION_ENABLED] ?: false }
@@ -257,6 +261,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun saveUserName(name: String) {
         context.dataStore.edit { it[USER_NAME_KEY] = name }
+    }
+
+    suspend fun saveProfileAvatarPath(path: String?) {
+        context.dataStore.edit { prefs ->
+            if (path.isNullOrBlank()) prefs.remove(PROFILE_AVATAR_PATH_KEY)
+            else prefs[PROFILE_AVATAR_PATH_KEY] = path
+        }
     }
 
     suspend fun saveThemeMode(mode: Int) {

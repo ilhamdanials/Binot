@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
@@ -77,6 +78,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.obinot.app.ui.theme.DuoCoralDark
+import com.obinot.app.ui.theme.DuoCoralLight
+import com.obinot.app.ui.theme.LocalIsDuoMode
 import io.ratex.RaTeXView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -815,6 +819,9 @@ fun MarkdownText(
         list
     }
 
+    val isDuoMode = LocalIsDuoMode.current
+    val isLightScheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val duoCoral = if (isLightScheme) DuoCoralLight else DuoCoralDark
     val highlightBgColor = MaterialTheme.colorScheme.tertiaryContainer
     val highlightTextColor = MaterialTheme.colorScheme.onTertiaryContainer
 
@@ -935,7 +942,7 @@ fun MarkdownText(
                                 Text(
                                     text = trimmedLine.removePrefix("# ").trim(),
                                     style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.displaySmall).copy(fontFamily = fontFamily),
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = if (isDuoMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                     modifier = if (compact) Modifier.padding(top = 8.dp, bottom = 4.dp) else Modifier.padding(top = 32.dp, bottom = 16.dp)
                                 )
                             }
@@ -943,7 +950,7 @@ fun MarkdownText(
                                 Text(
                                     text = trimmedLine.removePrefix("## ").trim(),
                                     style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineMedium).copy(fontFamily = fontFamily),
-                                    color = MaterialTheme.colorScheme.secondary,
+                                    color = if (isDuoMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
                                     modifier = if (compact) Modifier.padding(top = 6.dp, bottom = 3.dp) else Modifier.padding(top = 24.dp, bottom = 12.dp)
                                 )
                             }
@@ -951,7 +958,7 @@ fun MarkdownText(
                                 Text(
                                     text = trimmedLine.removePrefix("### ").trim(),
                                     style = (if (compact) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge).copy(fontFamily = fontFamily),
-                                    color = MaterialTheme.colorScheme.tertiary,
+                                    color = if (isDuoMode) duoCoral else MaterialTheme.colorScheme.tertiary,
                                     modifier = if (compact) Modifier.padding(top = 4.dp, bottom = 2.dp) else Modifier.padding(top = 16.dp, bottom = 8.dp)
                                 )
                             }
@@ -1109,6 +1116,7 @@ private fun CodeBlockView(
     language: String?,
     fontFamily: FontFamily
 ) {
+    val isDuoMode = LocalIsDuoMode.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1117,7 +1125,8 @@ private fun CodeBlockView(
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                color = if (isDuoMode) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 shape = RoundedCornerShape(12.dp)
             )
     ) {
@@ -1131,7 +1140,8 @@ private fun CodeBlockView(
                 Text(
                     text = language.lowercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = if (isDuoMode) MaterialTheme.colorScheme.tertiary
+                            else MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -1232,6 +1242,7 @@ private fun BlockQuoteLine(
     lineRegistry: MutableMap<Int, LineLayoutInfo>
 ) {
     val uriHandler = LocalUriHandler.current
+    val isDuoMode = LocalIsDuoMode.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1243,7 +1254,10 @@ private fun BlockQuoteLine(
                 .width(4.dp)
                 .heightIn(min = 24.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                .background(
+                    if (isDuoMode) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.9f)
+                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                )
         )
         Spacer(modifier = Modifier.width(12.dp))
         BasicMarkdownLine(
@@ -1307,12 +1321,13 @@ fun BasicMarkdownLine(
         return
     }
 
+    val isDuoMode = LocalIsDuoMode.current
     val scheme = MaterialTheme.colorScheme
-    val linkColor = scheme.primary
+    val linkColor = if (isDuoMode) scheme.secondary else scheme.primary
     val boldColor = scheme.primary
-    val emphasisColor = scheme.secondary
-    val inlineCodeBg = scheme.surfaceVariant
-    val inlineCodeText = scheme.onSurfaceVariant
+    val emphasisColor = if (isDuoMode) scheme.tertiary else scheme.secondary
+    val inlineCodeBg = if (isDuoMode) scheme.tertiaryContainer else scheme.surfaceVariant
+    val inlineCodeText = if (isDuoMode) scheme.onTertiaryContainer else scheme.onSurfaceVariant
     val searchHighlightBg = scheme.secondaryContainer
     val searchHighlightText = scheme.onSecondaryContainer
     val annotatedString = remember(
@@ -1512,13 +1527,14 @@ private fun InlineMathMarkdownLine(
     modifier: Modifier = Modifier
 ) {
     val segments = remember(text) { splitInlineMathSegments(text) }
+    val isDuoMode = LocalIsDuoMode.current
     val scheme = MaterialTheme.colorScheme
     val textColor = scheme.onBackground
-    val linkColor = scheme.primary
+    val linkColor = if (isDuoMode) scheme.secondary else scheme.primary
     val boldColor = scheme.primary
-    val emphasisColor = scheme.secondary
-    val inlineCodeBg = scheme.surfaceVariant
-    val inlineCodeText = scheme.onSurfaceVariant
+    val emphasisColor = if (isDuoMode) scheme.tertiary else scheme.secondary
+    val inlineCodeBg = if (isDuoMode) scheme.tertiaryContainer else scheme.surfaceVariant
+    val inlineCodeText = if (isDuoMode) scheme.onTertiaryContainer else scheme.onSurfaceVariant
 
     val inlineContent = remember(segments, textColor) {
         buildMap<String, InlineTextContent> {

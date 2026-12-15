@@ -122,6 +122,7 @@ import com.obinot.app.data.LabelEntity
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyIconButton
+import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.ui.components.BouncyToggleButton
 import com.obinot.app.ui.components.MarkdownText
 import com.obinot.app.ui.components.bouncyClickable
@@ -1332,7 +1333,7 @@ fun HistoryScreen(
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
-                Button(
+                BouncyButton(
                     onClick = {
                         val apkUrl = latestRelease!!.assets?.firstOrNull()?.browser_download_url ?: latestRelease!!.html_url
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)))
@@ -1340,8 +1341,8 @@ fun HistoryScreen(
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) { Text(stringResource(R.string.update_download_button)) }
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedButton(
+                Spacer(modifier = Modifier.height(10.dp))
+                BouncyOutlinedButton(
                     onClick = {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestRelease!!.html_url)))
                         viewModel.dismissUpdateNotification()
@@ -1349,9 +1350,9 @@ fun HistoryScreen(
                     modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) { Text(stringResource(R.string.update_view_github)) }
                 Spacer(modifier = Modifier.height(10.dp))
-                TextButton(
+                BouncyOutlinedButton(
                     onClick = { viewModel.dismissUpdateNotification() },
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) { Text(stringResource(R.string.update_later)) }
                 Spacer(modifier = Modifier.height(16.dp))
             }

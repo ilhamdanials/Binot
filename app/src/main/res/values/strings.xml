@@ -399,6 +399,12 @@
     <string name="settings_your_name">Your Name</string>
     <string name="settings_save_name">Save Name</string>
 
+    <string name="profile_title">Profile</string>
+    <string name="profile_photo">Profile photo</string>
+    <string name="profile_photo_hint">Tap the avatar to choose a local photo.</string>
+    <string name="profile_choose_photo">Choose photo</string>
+    <string name="profile_remove_photo">Remove photo</string>
+
     <string name="settings_appearance">Appearance</string>
     <string name="settings_appearance_subtitle">Theme, colors, language</string>
     <string name="settings_theme_title">Theme</string>
@@ -513,6 +519,7 @@
 
     <string name="settings_about">About</string>
     <string name="settings_about_subtitle">App info, license, links</string>
+    <string name="settings_backup_about_summary">Backups, updates, app info</string>
     <string name="settings_about_fork_notice">Obinot is a community fork of Binot, originally created by DENSLnetion (github.com/DENSLnetion/Binot), licensed under MIT.</string>
     <string name="settings_github_repo">GitHub Repository</string>
     <string name="settings_github_repo_desc">Star or report an issue</string>

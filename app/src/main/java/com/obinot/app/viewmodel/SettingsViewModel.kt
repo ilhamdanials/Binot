@@ -123,6 +123,18 @@ class SettingsViewModel(
         initialValue = true
     )
 
+    val readingFont: StateFlow<Int> = settingsRepository.readingFontFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
+    val profileAvatarPath: StateFlow<String?> = settingsRepository.profileAvatarPathFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = null
+    )
+
     val themeMode: StateFlow<Int> = settingsRepository.themeModeFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -234,6 +246,42 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.saveUserName(name) }
     }
 
+    /** Copia la imagen elegida con el Photo Picker a filesDir/avatar.jpg (offline, sin permisos). */
+    fun saveProfileAvatar(context: Context, uri: Uri) {
+        val appContext = context.applicationContext
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val dest = File(appContext.filesDir, "avatar.jpg")
+                val tmp = File(appContext.filesDir, "avatar_tmp.jpg")
+                appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                } ?: return@launch
+                if (tmp.exists() && tmp.length() > 0) {
+                    if (dest.exists()) dest.delete()
+                    if (!tmp.renameTo(dest)) {
+                        tmp.copyTo(dest, overwrite = true)
+                        tmp.delete()
+                    }
+                    settingsRepository.saveProfileAvatarPath(dest.absolutePath)
+                } else {
+                    tmp.delete()
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    fun clearProfileAvatar(context: Context) {
+        val appContext = context.applicationContext
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                File(appContext.filesDir, "avatar.jpg").delete()
+            } catch (_: Exception) { }
+            settingsRepository.saveProfileAvatarPath(null)
+        }
+    }
+
     /** Onboarding completo (usuario nuevo): nombre + migración a Duo ya resuelta. */
     fun completeOnboardingUserName(name: String) {
         viewModelScope.launch { settingsRepository.saveUserNameAndMarkDuoMigrationPrompted(name) }
@@ -320,6 +368,10 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.saveAppLanguage(lang) }
     }
 
+    fun saveReadingFont(mode: Int) {
+        viewModelScope.launch { settingsRepository.saveReadingFont(mode) }
+    }
+
     fun saveAutoProcess(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.saveAutoProcess(enabled) }
     }
@@ -386,6 +438,8 @@ class SettingsViewModel(
                         labelsObj.put("labels", labelsArray)
                         writeBytesToZip(zos, "labels.json", labelsObj.toString().toByteArray(Charsets.UTF_8))
 
+                        // Profile avatar image is stored locally only and intentionally
+                        // excluded from backups so .binotbak stays small.
                         val settingsObj = JSONObject()
                         settingsObj.put("userName", userName)
                         settingsObj.put("themeMode", themeMode)
