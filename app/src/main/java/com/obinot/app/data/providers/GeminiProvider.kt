@@ -1,13 +1,15 @@
 package com.obinot.app.data.providers
 
 import android.util.Log
-import com.obinot.app.data.Content
-import com.obinot.app.data.FileData
-import com.obinot.app.data.GenerateContentRequest
-import com.obinot.app.data.GenerateContentResponse
-import com.obinot.app.data.GeminiFile
-import com.obinot.app.data.Part
 import com.obinot.app.data.RetrofitClient
+import com.obinot.core.data.api.Content
+import com.obinot.core.data.api.FileData
+import com.obinot.core.data.api.GenerateContentRequest
+import com.obinot.core.data.api.GenerateContentResponse
+import com.obinot.core.data.api.GeminiFile
+import com.obinot.core.data.api.Part
+import com.obinot.core.data.providers.ProviderCapability
+import com.obinot.core.data.providers.ProviderModel
 import kotlinx.coroutines.delay
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.asRequestBody

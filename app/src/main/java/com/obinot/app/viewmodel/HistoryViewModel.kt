@@ -5,13 +5,13 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.obinot.app.data.GithubRelease
+import com.obinot.core.data.api.GithubRelease
 import com.obinot.app.data.LabelEntity
 import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.RetrofitClient
-import com.obinot.app.data.TextChunker
+import com.obinot.core.data.TextChunker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow

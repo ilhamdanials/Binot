@@ -1,9 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kotlin.multiplatform.library)
-    alias(libs.plugins.kotlin.atomicfu)
-    alias(libs.plugins.gobley.cargo)
-    alias(libs.plugins.gobley.uniffi)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 kotlin {
@@ -27,17 +25,15 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.serialization.kotlinx.json)
+        }
+        androidMain.dependencies {
+            implementation("net.java.dev.jna:jna:5.18.1@aar")
+            implementation(libs.ktor.client.okhttp)
         }
     }
 }
 
-cargo {
-    packageDirectory = layout.projectDirectory.dir("../rust/obinot-diagrams")
-}
-
-uniffi {
-    generateFromLibrary {
-        namespace = "obinot_diagrams"
-        packageName = "com.obinot.core.diagrams"
-    }
-}

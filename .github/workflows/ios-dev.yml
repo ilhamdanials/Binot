@@ -1,12 +1,7 @@
 name: iOS dev
 
 on:
-  push:
-    branches:
-      - 'dev'
-  pull_request:
-    branches:
-      - 'dev'
+  # iOS is parked for now; run manually from the Actions tab when needed.
   workflow_dispatch:
 
 concurrency:

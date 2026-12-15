@@ -41,6 +41,11 @@ jobs:
         with:
           workspaces: rust/obinot-diagrams -> target
 
+      - name: Install cargo-ndk
+        run: |
+          cargo install cargo-ndk
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
       - name: Configure Android NDK
         run: |
           if [ -d "$ANDROID_HOME/ndk" ]; then

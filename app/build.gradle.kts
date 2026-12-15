@@ -16,7 +16,7 @@ android {
     minSdk = 24
     targetSdk = 36
     versionCode = 6
-    versionName = "2.3"
+    versionName = "3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -58,6 +58,28 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/jniLibs"))
+}
+
+// Compila el core Rust (UniFFI + mermaid-svg) para Android y deja los .so en
+// build/generated/jniLibs. Requiere `cargo-ndk` (lo instala CI).
+val cargoNdkBuild = tasks.register<Exec>("cargoNdkBuild") {
+  workingDir = rootProject.file("rust/obinot-diagrams")
+  val outDir = layout.buildDirectory.dir("generated/jniLibs").get().asFile
+  doFirst { outDir.mkdirs() }
+  commandLine(
+    "cargo", "ndk",
+    "-t", "arm64-v8a",
+    "-t", "armeabi-v7a",
+    "-t", "x86_64",
+    "-p", "24",
+    "-o", outDir.absolutePath,
+    "build", "--release"
+  )
+}
+
+tasks.named("preBuild") {
+  dependsOn(cargoNdkBuild)
 }
 
 secrets {
@@ -68,7 +90,6 @@ secrets {
 dependencies {
   implementation(libs.androidx.core.splashscreen)
   implementation(platform(libs.androidx.compose.bom))
-  implementation(platform(libs.firebase.bom))
   implementation(libs.androidx.appcompat)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.compose.material.icons.core)
@@ -81,6 +102,7 @@ dependencies {
   implementation(libs.coil.compose)
   implementation(libs.coil.svg)
   implementation(project(":shared"))
+  implementation("net.java.dev.jna:jna:5.18.1@aar")
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -89,7 +111,6 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.converter.moshi)
-  implementation(libs.firebase.ai)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)

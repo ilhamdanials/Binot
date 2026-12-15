@@ -47,10 +47,10 @@ class AudioRecorderManager(private val context: Context) {
         private const val TAG = "AudioRecorderManager"
 
         /** Marca que indica que el rawText es una transcripción del teléfono pendiente de IA. */
-        const val PHONE_TRANSCRIPTION_MARKER = "[PHONE_TRANSCRIPTION]"
+        const val PHONE_TRANSCRIPTION_MARKER = com.obinot.core.data.AudioMarkers.PHONE_TRANSCRIPTION_MARKER
 
         /** Placeholder que dispara auto-transcripción con IA al abrir la nota. */
-        const val PENDING_TRANSCRIPTION = "Pending Transcription"
+        const val PENDING_TRANSCRIPTION = com.obinot.core.data.AudioMarkers.PENDING_TRANSCRIPTION
     }
 
     private var speechRecognizer: SpeechRecognizer? = null

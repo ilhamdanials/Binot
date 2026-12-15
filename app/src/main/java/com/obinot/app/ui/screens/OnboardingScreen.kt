@@ -69,11 +69,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.obinot.app.R
-import com.obinot.app.data.Content
-import com.obinot.app.data.GenerateContentRequest
-import com.obinot.app.data.GroqChatRequest
-import com.obinot.app.data.GroqMessage
-import com.obinot.app.data.Part
+import com.obinot.core.data.api.Content
+import com.obinot.core.data.api.GenerateContentRequest
+import com.obinot.core.data.api.GroqChatRequest
+import com.obinot.core.data.api.GroqMessage
+import com.obinot.core.data.api.Part
 import com.obinot.app.data.RetrofitClient
 import com.obinot.app.data.SettingsRepository
 import com.obinot.app.ui.components.AppLanguage

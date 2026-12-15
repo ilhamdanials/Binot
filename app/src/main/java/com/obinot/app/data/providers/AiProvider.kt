@@ -1,5 +1,7 @@
 package com.obinot.app.data.providers
 
+import com.obinot.core.data.providers.ProviderCapability
+import com.obinot.core.data.providers.ProviderModel
 import java.io.File
 
 /**

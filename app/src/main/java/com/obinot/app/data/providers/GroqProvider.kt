@@ -1,8 +1,10 @@
 package com.obinot.app.data.providers
 
-import com.obinot.app.data.GroqChatRequest
-import com.obinot.app.data.GroqMessage
 import com.obinot.app.data.RetrofitClient
+import com.obinot.core.data.api.GroqChatRequest
+import com.obinot.core.data.api.GroqMessage
+import com.obinot.core.data.providers.ProviderCapability
+import com.obinot.core.data.providers.ProviderModel
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody

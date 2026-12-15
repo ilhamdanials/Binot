@@ -51,7 +51,9 @@ Con eso, un push de tag `vX.Y.Z` archiva, firma y sube el build a App Store Conn
 
 ## Estado actual de la app iOS
 
-`iosApp/` es un shell SwiftUI mínimo que enlaza el framework `Shared` (KMP + Rust) y verifica
-la integración completa del pipeline (Gradle/KMP/Gobley -> Xcode -> simulador). La migración de
-las pantallas Compose Multiplatform y de los servicios de plataforma (audio, archivos, share,
-RaTeX-CMP) es la siguiente fase de trabajo.
+`iosApp/` es un shell SwiftUI mínimo que enlaza el framework `Shared` (KMP) y verifica el
+pipeline Gradle/KMP -> Xcode -> simulador. iOS está en pausa por ahora: los workflows
+`ios-dev.yml` e `ios-release.yml` quedan manuales/gated. El render nativo de diagramas en iOS
+usará los bindings Swift de UniFFI en una fase posterior. La migración de las pantallas
+Compose Multiplatform y de los servicios de plataforma (audio, archivos, share, RaTeX-CMP)
+también queda pendiente.
