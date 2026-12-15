@@ -7,4 +7,9 @@ plugins {
   alias(libs.plugins.secrets) apply false
   alias(libs.plugins.android.test) apply false
   alias(libs.plugins.baselineprofile) apply false
+  alias(libs.plugins.kotlin.multiplatform) apply false
+  alias(libs.plugins.kotlin.atomicfu) apply false
+  alias(libs.plugins.android.kotlin.multiplatform.library) apply false
+  alias(libs.plugins.gobley.cargo) apply false
+  alias(libs.plugins.gobley.uniffi) apply false
 }

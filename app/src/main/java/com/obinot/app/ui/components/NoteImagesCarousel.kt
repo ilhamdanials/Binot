@@ -47,32 +47,38 @@ fun NoteImagesSection(
     labels: List<String>,
     language: String,
     snackbarHostState: SnackbarHostState,
+    summary: String = "",
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val initialCached = remember(title, language) {
-        NoteImagesRepository.cached(title, labels, language)
+    val initialCached = remember(title, labels, summary, language) {
+        NoteImagesRepository.cached(title, labels, summary, language)
     }
-    var images by remember(title, language) { mutableStateOf(initialCached.orEmpty()) }
-    var loading by remember(title, language) { mutableStateOf(initialCached == null) }
+    var images by remember(title, labels, summary, language) {
+        mutableStateOf(initialCached.orEmpty())
+    }
+    var loading by remember(title, labels, summary, language) {
+        mutableStateOf(
+            initialCached == null && NoteImagesRepository.canSearch(title, labels, summary)
+        )
+    }
 
-    LaunchedEffect(title, labels, language) {
-        val cached = NoteImagesRepository.cached(title, labels, language)
+    LaunchedEffect(title, labels, summary, language) {
+        val cached = NoteImagesRepository.cached(title, labels, summary, language)
         if (cached != null) {
             images = cached
             loading = false
             return@LaunchedEffect
         }
-        images = emptyList()
-        if (title.isBlank() || !NoteImagesRepository.isOnline(context)) {
+        if (!NoteImagesRepository.canSearch(title, labels, summary)) {
+            images = emptyList()
             loading = false
             return@LaunchedEffect
         }
         loading = true
-        // Debounce: el título se guarda mientras se escribe; evitamos
-        // disparar requests por cada tecla.
+        // Debounce: el título/resumen se guardan mientras se escriben;
+        // evitamos disparar requests por cada tecla.
         delay(600)
-        images = NoteImagesRepository.fetch(context, title, labels, language)
+        images = NoteImagesRepository.fetch(title, labels, summary, language)
         loading = false
     }
 

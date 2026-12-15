@@ -79,8 +79,6 @@ import com.obinot.app.ui.components.bouncyClickable
 import com.obinot.app.ui.components.observeBouncyPress
 import com.obinot.app.viewmodel.RecordViewModel
 import com.obinot.app.ui.components.AudioWaveform
-import com.obinot.app.ui.theme.DuoCoralDark
-import com.obinot.app.ui.theme.DuoCoralLight
 import com.obinot.app.ui.theme.LocalIsDuoMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1497,12 +1495,8 @@ private fun M3ExpressiveBackground() {
     val isDuoMode = LocalIsDuoMode.current
     val secondaryColor = MaterialTheme.colorScheme.secondary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
-    val coralColor = if (isDark) DuoCoralDark else DuoCoralLight
-    val sparkleColors = listOf(
-        secondaryColor,
-        tertiaryColor,
-        if (isDuoMode) coralColor else MaterialTheme.colorScheme.primary
-    )
+    // Solo dos colores en el fondo (secondary + tertiary); sin acento coral.
+    val sparkleColors = listOf(secondaryColor, tertiaryColor)
 
     val blurEnabled = com.obinot.app.ui.components.LocalBlurEnabled.current
 
@@ -1520,7 +1514,6 @@ private fun M3ExpressiveBackground() {
         isDark -> 0.14f
         else -> 0.08f
     }
-    val coralAlpha = if (isDuoMode) (if (isDark) 0.22f else 0.12f) else 0f
 
     val infinite = rememberInfiniteTransition(label = "bg_drift")
     val phaseA by infinite.animateFloat(
@@ -1604,26 +1597,6 @@ private fun M3ExpressiveBackground() {
             center = Offset(cxB, cyB),
             radius = radiusB
         )
-
-        // Tercer glow (coral) solo en Duo Mode para dar más vida al fondo.
-        if (isDuoMode && coralAlpha > 0f) {
-            val cxC = w * 0.80f + kotlin.math.cos(phaseB * 0.85f) * (w * 0.16f)
-            val cyC = h * 0.52f + kotlin.math.sin(phaseA * 0.75f) * (h * 0.20f)
-            val radiusC = baseRadius * 0.85f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.0f to coralColor.copy(alpha = coralAlpha),
-                        0.55f to coralColor.copy(alpha = coralAlpha * 0.30f),
-                        1.0f to Color.Transparent
-                    ),
-                    center = Offset(cxC, cyC),
-                    radius = radiusC
-                ),
-                center = Offset(cxC, cyC),
-                radius = radiusC
-            )
-        }
 
         // Sparkles sutiles. Solo se activan con blur on, así apagar el blur
         // para performance también apaga el costo de las partículas.

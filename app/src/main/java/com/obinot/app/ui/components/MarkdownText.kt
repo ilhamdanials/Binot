@@ -800,18 +800,6 @@ fun MarkdownText(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
 
-    var mermaidAssets by remember { mutableStateOf(MermaidAssets("")) }
-
-    val needsMermaid = remember(text) { text.contains("```mermaid", ignoreCase = true) }
-
-    LaunchedEffect(needsMermaid) {
-        withContext(Dispatchers.IO) {
-            if (needsMermaid) {
-                mermaidAssets = MermaidAssetCache.getMermaid(context)
-            }
-        }
-    }
-
     val lines = remember(text) { text.split("\n") }
     val parsedItemsState = produceState<List<MarkdownItem>?>(
         initialValue = MarkdownParseCache.get(text),
@@ -858,20 +846,11 @@ fun MarkdownText(
     val highlightBgColor = MaterialTheme.colorScheme.tertiaryContainer
     val highlightTextColor = MaterialTheme.colorScheme.onTertiaryContainer
 
-    var webViewsReady by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(200)
-        webViewsReady = true
-    }
-
     val lineRegistry = remember { mutableMapOf<Int, LineLayoutInfo>() }
-    val webViewHeightCache = remember { androidx.compose.runtime.snapshots.SnapshotStateMap<String, Int>() }
-    val isDarkTheme = isSystemInDarkTheme()
 
     DisposableEffect(Unit) {
         onDispose {
             lineRegistry.clear()
-            webViewHeightCache.clear()
         }
     }
 
@@ -918,22 +897,10 @@ fun MarkdownText(
                     }
 
                     is MarkdownItem.MermaidBlock -> {
-                        if (webViewsReady) {
-                            MermaidWebView(
-                                mermaidContent = item.rawText,
-                                assets = mermaidAssets,
-                                isDarkTheme = isDarkTheme,
-                                heightCache = webViewHeightCache,
-                                modifier = Modifier.padding(bottom = 16.dp)
-                            )
-                        } else {
-                            ShimmerBox(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(200.dp)
-                                    .padding(bottom = 16.dp)
-                            )
-                        }
+                        MermaidDiagram(
+                            mermaidContent = item.rawText,
+                            modifier = Modifier.padding(bottom = 16.dp)
+                        )
                     }
 
                     is MarkdownItem.CodeBlock -> {

@@ -1389,7 +1389,8 @@ fun ResultScreen(
                                                                         ?.filter { it.isNotBlank() }
                                                                         ?: emptyList(),
                                                                     language = appLanguage,
-                                                                    snackbarHostState = snackbarHostState
+                                                                    snackbarHostState = snackbarHostState,
+                                                                    summary = note!!.summary.orEmpty()
                                                                 )
                                                             }
                                                         } else null,

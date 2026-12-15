@@ -695,4 +695,8 @@
     <string name="note_images_download_failed">No se pudo guardar la imagen</string>
     <string name="note_images_source">Wikipedia</string>
     <string name="note_images_page_indicator">Imagen %1$d de %2$d</string>
+
+    <!-- Native Mermaid diagrams -->
+    <string name="diagram_expand">Ampliar diagrama</string>
+    <string name="diagram_close">Cerrar diagrama</string>
 </resources>

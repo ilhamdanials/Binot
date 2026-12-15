@@ -1,0 +1,21 @@
+[package]
+name = "obinot-diagrams"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Native Mermaid-to-SVG renderer for Obinot (Android, iOS)"
+
+[lib]
+name = "obinot_diagrams"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+mermaid-svg = "0.8"
+thiserror = "2"
+uniffi = "0.29.5"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

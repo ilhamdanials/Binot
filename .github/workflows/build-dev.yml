@@ -31,6 +31,24 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
+      - name: Set up Rust (Android targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/obinot-diagrams -> target
+
+      - name: Configure Android NDK
+        run: |
+          if [ -d "$ANDROID_HOME/ndk" ]; then
+            NDK=$(ls -d "$ANDROID_HOME/ndk"/* | sort -V | tail -n1)
+            echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+            echo "ANDROID_NDK_ROOT=$NDK" >> "$GITHUB_ENV"
+          fi
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:

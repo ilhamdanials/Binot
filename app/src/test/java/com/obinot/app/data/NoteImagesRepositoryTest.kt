@@ -47,6 +47,44 @@ class NoteImagesRepositoryTest {
     }
 
     @Test
+    fun buildSearchQueries_ordersTitleLabelsSummaryAndDeduplicates() {
+        val queries = NoteImagesRepository.buildSearchQueries(
+            title = "Photosynthesis",
+            labels = listOf("Biology", "Plants"),
+            summary = "## Leaf structure\nSome explanatory text here."
+        )
+        assertEquals("Photosynthesis", queries[0])
+        assertEquals("Biology Plants", queries[1])
+        assertEquals("Leaf structure", queries[2])
+        assertEquals(queries.size, queries.distinctBy { it.lowercase() }.size)
+    }
+
+    @Test
+    fun buildSearchQueries_usesLabelsAsPrimaryWhenTitleIsEmoji() {
+        val queries = NoteImagesRepository.buildSearchQueries(
+            title = "🌱",
+            labels = listOf("Biology", "Plants"),
+            summary = ""
+        )
+        assertEquals(listOf("Biology Plants"), queries)
+    }
+
+    @Test
+    fun buildSearchQueries_emptyWhenNothingUsable() {
+        assertTrue(NoteImagesRepository.buildSearchQueries("", emptyList(), "").isEmpty())
+        assertFalse(NoteImagesRepository.canSearch("🌱", listOf(" "), "<!--BINOT_META:x-->"))
+    }
+
+    @Test
+    fun buildSummaryQuery_stripsMarkdownAndSkipsMetaLines() {
+        val query = NoteImagesRepository.buildSummaryQuery(
+            "<!--BINOT_META:Spanish_summary_detailed-->\n\n## **La célula** vegetal\nDetalles"
+        )
+        assertEquals("La célula vegetal", query)
+        assertNull(NoteImagesRepository.buildSummaryQuery(""))
+    }
+
+    @Test
     fun mapToWikiLanguage_handlesCodesAndNames() {
         assertEquals("es", NoteImagesRepository.mapToWikiLanguage("es"))
         assertEquals("es", NoteImagesRepository.mapToWikiLanguage("es-MX"))
