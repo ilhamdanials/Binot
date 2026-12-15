@@ -70,6 +70,9 @@ class SettingsRepository(private val context: Context) {
 
         val AUTO_PROCESS_KEY = booleanPreferencesKey("auto_process_enabled")
 
+        /** Muestra un carrusel opcional de imágenes de Wikipedia al final de la nota. */
+        val NOTE_IMAGES_ENABLED_KEY = booleanPreferencesKey("note_images_enabled")
+
         val READING_FONT_KEY = intPreferencesKey("reading_font")
 
         val AI_CHAT_TOOLTIP_SHOWN_KEY = booleanPreferencesKey("ai_chat_tooltip_shown")
@@ -191,6 +194,7 @@ class SettingsRepository(private val context: Context) {
     val duoModeMigrationPromptedFlow: Flow<Boolean> = context.dataStore.data.map { it[DUO_MODE_MIGRATION_PROMPTED_KEY] ?: false }
     val appLanguageFlow: Flow<String> = context.dataStore.data.map { it[APP_LANGUAGE_KEY] ?: "device" }
     val autoProcessFlow: Flow<Boolean> = context.dataStore.data.map { it[AUTO_PROCESS_KEY] ?: true }
+    val noteImagesEnabledFlow: Flow<Boolean> = context.dataStore.data.map { it[NOTE_IMAGES_ENABLED_KEY] ?: false }
     val readingFontFlow: Flow<Int> = context.dataStore.data.map { it[READING_FONT_KEY] ?: 0 }
     val profileAvatarPathFlow: Flow<String?> = context.dataStore.data.map { it[PROFILE_AVATAR_PATH_KEY] }
 
@@ -388,6 +392,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun saveAutoProcess(enabled: Boolean) {
         context.dataStore.edit { it[AUTO_PROCESS_KEY] = enabled }
+    }
+
+    suspend fun saveNoteImagesEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[NOTE_IMAGES_ENABLED_KEY] = enabled }
     }
 
     suspend fun saveReadingFont(mode: Int) {

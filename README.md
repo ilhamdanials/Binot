@@ -56,7 +56,8 @@ Obinot is distributed as a **completely independent app** (`com.obinot.app`) so 
 - 📦 **Export & backup** — `.binot` notes, `.obinotbak` full backups, legacy Binot 1.x backups, Markdown export.
 - 🗓️ **Context-aware greetings** — The home screen picks its greeting from time of day, month, and holiday. Four time windows with five variants each, twelve seasonal month lines, and six holidays (Christmas Eve, Christmas, New Year's Eve, New Year's Day, Halloween, Valentine's).
 - 🧊 **Frosted glass** — Real blur (not a scrim) on modals, sheets, and surfaces, driven by a `GraphicsLayer` backdrop. Toggleable in Settings.
-- ✨ **Material 3 Expressive** — Spring physics, animated bouncy components, wavy audio progress bar, 7 color palettes, dark + AMOLED themes, adaptive layouts for phone and tablet.
+- 🖼️ **Related images (optional)** — Turn on a Wikipedia/Wikimedia gallery at the end of a summary. Cached with Coil and never saved in notes or backups.
+- ✨ **Material 3 Expressive** — Spring physics, a floating bottom bar, animated bouncy components, wavy audio progress bar, Duo Mode (black-and-white default) plus 8 color palettes, dark + AMOLED themes, adaptive layouts for phone and tablet.
 - 🌍 **English, Spanish & German** — Language picker in onboarding, plus system-level per-app locale on Android 13+.
 - ⚡ **Fast cold start** — Ships an AndroidX baseline profile, so the first frame lands sooner.
 

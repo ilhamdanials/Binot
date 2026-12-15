@@ -146,6 +146,7 @@ import com.obinot.app.ui.components.BouncyIconButton
 import com.obinot.app.ui.components.BouncySegmentedRow
 import com.obinot.app.ui.components.ChatSheet
 import com.obinot.app.ui.components.MarkdownText
+import com.obinot.app.ui.components.NoteImagesSection
 import com.obinot.app.ui.components.SummaryEditorSheet
 import com.obinot.app.ui.components.observeBouncyPress
 import com.obinot.app.ui.theme.resolveLabelColors
@@ -172,8 +173,6 @@ fun ResultScreen(
     val loadingMessage by viewModel.loadingMessage.collectAsState()
     val error by viewModel.error.collectAsState()
 
-    val isPlaying by viewModel.isPlaying.collectAsState()
-    val playbackProgress by viewModel.playbackProgress.collectAsState()
     val allLabels by viewModel.allLabels.collectAsState()
     val labelColors by viewModel.labelColors.collectAsState()
     val showAnalyzeChip by viewModel.showAnalyzeChip.collectAsState()
@@ -209,6 +208,8 @@ fun ResultScreen(
     var searchHighlightQuery by remember { mutableStateOf("") }
     var temporaryHighlight by remember { mutableStateOf("") }
     val readingFontIndex by viewModel.readingFont.collectAsState()
+    val noteImagesEnabled by viewModel.noteImagesEnabled.collectAsState()
+    val appLanguage by viewModel.appLanguage.collectAsState()
     val selectedFont: FontFamily = when (readingFontIndex) {
         1 -> FontFamily.Serif
         2 -> FontFamily.Monospace
@@ -1217,11 +1218,8 @@ fun ResultScreen(
                                         }
 
                                     if (note!!.audioPath != null && !isLoading) {
-                                        CompactAudioPlayer(
-                                            isPlaying = isPlaying,
-                                            progress = playbackProgress,
-                                            onTogglePlay = { viewModel.toggleAudio() },
-                                            onSeek = { viewModel.seekAudio(it) },
+                                        ResultAudioPlayer(
+                                            viewModel = viewModel,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -1380,8 +1378,22 @@ fun ResultScreen(
                                                         },
                                                         fontFamily = selectedFont,
                                                         linePositions = markdownLinePositions,
-                                                        modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                                                        topPadding = headerHeightDp
+                                                        topPadding = headerHeightDp,
+                                                        footer = if (noteImagesEnabled) {
+                                                            {
+                                                                NoteImagesSection(
+                                                                    title = note!!.title,
+                                                                    labels = note!!.label
+                                                                        ?.split("|")
+                                                                        ?.map { it.trim() }
+                                                                        ?.filter { it.isNotBlank() }
+                                                                        ?: emptyList(),
+                                                                    language = appLanguage,
+                                                                    snackbarHostState = snackbarHostState
+                                                                )
+                                                            }
+                                                        } else null,
+                                                        modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)
                                                     )
                                                 }
                                             }
@@ -2026,6 +2038,27 @@ private fun MetaChip(
 // ============================================================
 // AUDIO PLAYER (compacto)
 // ============================================================
+
+/**
+ * Wrapper que colecta isPlaying/playbackProgress de forma aislada.
+ * Así las actualizaciones del reproductor (~2x/seg) no invalidan
+ * toda la pantalla de la nota.
+ */
+@Composable
+private fun ResultAudioPlayer(
+    viewModel: ResultViewModel,
+    modifier: Modifier = Modifier
+) {
+    val isPlaying by viewModel.isPlaying.collectAsState()
+    val playbackProgress by viewModel.playbackProgress.collectAsState()
+    CompactAudioPlayer(
+        isPlaying = isPlaying,
+        progress = playbackProgress,
+        onTogglePlay = { viewModel.toggleAudio() },
+        onSeek = { viewModel.seekAudio(it) },
+        modifier = modifier
+    )
+}
 
 @Composable
 private fun CompactAudioPlayer(

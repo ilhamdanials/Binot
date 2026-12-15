@@ -143,6 +143,20 @@ class ResultViewModel(
         initialValue = 0
     )
 
+    /** Toggle de imágenes relacionadas (Wikipedia) al final del resumen. */
+    val noteImagesEnabled: StateFlow<Boolean> = settingsRepository.noteImagesEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    /** Idioma de la app para elegir la edición de Wikipedia. */
+    val appLanguage: StateFlow<String> = settingsRepository.appLanguageFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "device"
+    )
+
     private val _explainResult = MutableStateFlow<String?>(null)
     val explainResult: StateFlow<String?> = _explainResult.asStateFlow()
 
@@ -557,7 +571,12 @@ class ResultViewModel(
             while (_isPlaying.value) {
                 mediaPlayer?.let {
                     if (it.duration > 0) {
-                        _playbackProgress.value = it.currentPosition.toFloat() / it.duration.toFloat()
+                        val progress = it.currentPosition.toFloat() / it.duration.toFloat()
+                        // Solo emitimos cuando el cambio es visible (> 0.5%),
+                        // para no recomponer la UI diez veces por segundo.
+                        if (kotlin.math.abs(progress - _playbackProgress.value) >= 0.005f) {
+                            _playbackProgress.value = progress
+                        }
                     }
                 }
                 delay(100)

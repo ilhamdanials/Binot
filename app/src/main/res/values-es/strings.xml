@@ -684,4 +684,15 @@
     <string name="settings_blur">Desenfoque esmerilado</string>
     <string name="settings_blur_desc">Efecto de vidrio esmerilado en vivo en barras y menús. Desactivarlo ahorra batería en teléfonos antiguos.</string>
     <string name="error_audio_cannot_fit_groq">Aun comprimido, este audio no entra en Groq. Cambiá a Gemini o a Dinámico.</string>
+
+    <!-- Note images (Wikipedia carousel) -->
+    <string name="settings_note_images">Imágenes relacionadas</string>
+    <string name="settings_note_images_desc">Muestra una galería de imágenes relacionadas con la nota desde Wikipedia al final del resumen. Requiere internet; las imágenes nunca se guardan en las notas ni en los respaldos.</string>
+    <string name="note_images_title">Imágenes relacionadas</string>
+    <string name="note_images_open">Abrir</string>
+    <string name="note_images_download">Descargar</string>
+    <string name="note_images_downloaded">Imagen guardada</string>
+    <string name="note_images_download_failed">No se pudo guardar la imagen</string>
+    <string name="note_images_source">Wikipedia</string>
+    <string name="note_images_page_indicator">Imagen %1$d de %2$d</string>
 </resources>

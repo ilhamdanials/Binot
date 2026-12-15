@@ -684,4 +684,15 @@
     <string name="settings_blur">Frosted blur</string>
     <string name="settings_blur_desc">Live frosted glass effect on bars and menus. Turn off to save battery on older phones.</string>
     <string name="error_audio_cannot_fit_groq">Even compressed, this audio won\'t fit Groq. Switch to Gemini or Dynamic.</string>
+
+    <!-- Note images (Wikipedia carousel) -->
+    <string name="settings_note_images">Related images</string>
+    <string name="settings_note_images_desc">Show a gallery of images related to the note from Wikipedia at the end of the summary. Requires internet; images are never saved in notes or backups.</string>
+    <string name="note_images_title">Related images</string>
+    <string name="note_images_open">Open</string>
+    <string name="note_images_download">Download</string>
+    <string name="note_images_downloaded">Image saved</string>
+    <string name="note_images_download_failed">Could not save the image</string>
+    <string name="note_images_source">Wikipedia</string>
+    <string name="note_images_page_indicator">Image %1$d of %2$d</string>
 </resources>

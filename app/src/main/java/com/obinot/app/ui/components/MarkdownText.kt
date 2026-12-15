@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
@@ -328,8 +329,12 @@ private data class InlineSegment(
  *   - No contener doble espacio.
  *   - Longitud máxima de 80 caracteres.
  */
+private val INLINE_MATH_PATTERN = Regex("""\\\(([^)\n]+?)\\\)|\\\[([^\]\n]+?)\\\]|\$\$([^$\n]+?)\$\$|(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)""")
+private val HORIZONTAL_RULE_REGEX = Regex("^(---|\\*\\*\\*|___)$")
+private val NUMBERED_LIST_REGEX = Regex("^[0-9]+\\.\\s.*")
+
 private fun splitInlineMathSegments(line: String): List<InlineSegment> {
-    val pattern = Regex("""\\\(([^)\n]+?)\\\)|\\\[([^\]\n]+?)\\\]|\$\$([^$\n]+?)\$\$|(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)""")
+    val pattern = INLINE_MATH_PATTERN
     val segments = mutableListOf<InlineSegment>()
     var cursor = 0
 
@@ -646,6 +651,20 @@ document.addEventListener("DOMContentLoaded", function() {
 // Markdown parser
 // ============================================================
 
+/**
+ * Caché en memoria del parseo de Markdown (clave = texto completo).
+ * Evita re-parsear al volver a abrir una nota o al recomponer.
+ */
+private object MarkdownParseCache {
+    private val cache = android.util.LruCache<String, List<MarkdownItem>>(12)
+
+    fun get(text: String): List<MarkdownItem>? = cache.get(text)
+
+    fun put(text: String, items: List<MarkdownItem>) {
+        cache.put(text, items)
+    }
+}
+
 private fun parseMarkdownItems(lines: List<String>): List<MarkdownItem> {
     val items = mutableListOf<MarkdownItem>()
     var i = 0
@@ -775,6 +794,7 @@ fun MarkdownText(
     enableScroll: Boolean = true,
     compact: Boolean = false,
     topPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    footer: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -793,7 +813,20 @@ fun MarkdownText(
     }
 
     val lines = remember(text) { text.split("\n") }
-    val markdownItems = remember(text) { parseMarkdownItems(lines) }
+    val parsedItemsState = produceState<List<MarkdownItem>?>(
+        initialValue = MarkdownParseCache.get(text),
+        key1 = text
+    ) {
+        val cached = MarkdownParseCache.get(text)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        val parsed = withContext(Dispatchers.Default) { parseMarkdownItems(lines) }
+        MarkdownParseCache.put(text, parsed)
+        value = parsed
+    }
+    val markdownItems = parsedItemsState.value
 
     val savedHighlights = remember(highlightsInfo) {
         val list = mutableListOf<HighlightItem>()
@@ -859,12 +892,13 @@ fun MarkdownText(
             Spacer(modifier = Modifier.height(8.dp + topPadding))
         }
 
-        markdownItems.forEach { item ->
+        markdownItems?.forEach { item ->
             val lineKey = item.lineKey()
 
             Box(
                 modifier = Modifier.onGloballyPositioned { coords ->
-                    linePositions?.set(lineKey, coords.positionInParent().y.toInt())
+                    val y = coords.positionInParent().y.toInt()
+                    if (linePositions?.get(lineKey) != y) linePositions?.set(lineKey, y)
                 }
             ) {
                 when (item) {
@@ -931,7 +965,7 @@ fun MarkdownText(
                         }
 
                         when {
-                            trimmedLine.matches(Regex("^(---|\\*\\*\\*|___)$")) -> {
+                            HORIZONTAL_RULE_REGEX.matches(trimmedLine) -> {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(vertical = 16.dp),
                                     color = MaterialTheme.colorScheme.outlineVariant
@@ -1044,7 +1078,7 @@ fun MarkdownText(
                                 }
                             }
 
-                            trimmedLine.matches(Regex("^[0-9]+\\.\\s.*")) -> {
+                            NUMBERED_LIST_REGEX.matches(trimmedLine) -> {
                                 val dotIndex = trimmedLine.indexOf(".")
                                 val number = trimmedLine.substring(0, dotIndex + 1)
                                 val content = trimmedLine.substring(dotIndex + 1).trim()
@@ -1099,6 +1133,8 @@ fun MarkdownText(
                 }
             }
         }
+
+        footer?.invoke()
 
         if (!compact) {
             Spacer(modifier = Modifier.height(40.dp))
@@ -1299,7 +1335,7 @@ fun BasicMarkdownLine(
     modifier: Modifier = Modifier
 ) {
     val hasInlineMath = remember(text) {
-        Regex("""\\\([^)\n]+?\\\)|\\\[[^\]\n]+?\\\]|\$\$[^$\n]+?\$\$|(?<!\$)\$(?!\$)[^$\n]+?\$(?!\$)""").containsMatchIn(text)
+        INLINE_MATH_PATTERN.containsMatchIn(text)
     }
 
     if (hasInlineMath) {

@@ -1963,9 +1963,15 @@ fun NoteCard(
     onLabelClick: (String) -> Unit = {}
 ) {
     val formatter = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
-    val rawDisplayText = if (!note.summary.isNullOrEmpty()) note.summary
+    val formattedTimestamp = remember(note.timestamp) { formatter.format(Date(note.timestamp)) }
+    val parsedLabels = remember(note.label) {
+        note.label?.split("|")?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
+    }
+    val rawDisplayText = remember(note.summary, note.rawText) {
+        if (!note.summary.isNullOrEmpty()) note.summary
         else if (note.rawText.isNotBlank()) note.rawText
         else null
+    }
 
     val interactionSource = remember { MutableInteractionSource() }
     val cardScale = remember { Animatable(1f) }
@@ -2016,7 +2022,7 @@ fun NoteCard(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = formatter.format(Date(note.timestamp)),
+                            text = formattedTimestamp,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Medium
@@ -2045,8 +2051,8 @@ fun NoteCard(
             }
 
             // Labels: una sola fila con scroll horizontal.
-            if (!note.label.isNullOrBlank()) {
-                val labels = note.label.split("|").map { it.trim() }.filter { it.isNotBlank() }
+            if (parsedLabels.isNotEmpty()) {
+                val labels = parsedLabels
                 if (labels.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Row(
@@ -2131,59 +2137,53 @@ fun CardMarkdownPreview(
 ) {
     val onSurface = MaterialTheme.colorScheme.onSurface
 
-    val cleaned = remember(text) {
-        var t = text
-        t = t.replace(Regex("<!--BINOT_META:.*?-->"), "")
-        t = t.replace(Regex("```mermaid[\\s\\S]*?```", RegexOption.MULTILINE), "")
-        t = t.replace(Regex("\\$\\$[\\s\\S]*?\\$\\$", RegexOption.MULTILINE), "")
-        t = t.replace(Regex("""\$[^$\n]+?\$"""), "")
-        t = t.replace(Regex("^> ?", RegexOption.MULTILINE), "")
-        t.trim()
-    }
+    val cleaned = remember(text) { cleanMarkdownForPreview(text) }
 
-    val previewLines = remember(cleaned) {
+    val previewLines = remember(cleaned, maxLines) {
         cleaned.lines()
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .take(maxLines)
     }
 
-    val annotated = buildAnnotatedString {
-        previewLines.forEachIndexed { i, line ->
-            when {
-                line.startsWith("# ") -> {
-                    withStyle(SpanStyle(fontSize = 11.sp, color = onSurface.copy(alpha = 0.85f))) {
-                        appendInlineMarkdown(line.removePrefix("# "))
+    val annotated = remember(previewLines, onSurface) {
+        buildAnnotatedString {
+            previewLines.forEachIndexed { i, line ->
+                when {
+                    line.startsWith("# ") -> {
+                        withStyle(SpanStyle(fontSize = 11.sp, color = onSurface.copy(alpha = 0.85f))) {
+                            appendInlineMarkdown(line.removePrefix("# "))
+                        }
+                    }
+                    line.startsWith("## ") -> {
+                        withStyle(SpanStyle(fontSize = 11.sp, color = onSurface.copy(alpha = 0.75f))) {
+                            appendInlineMarkdown(line.removePrefix("## "))
+                        }
+                    }
+                    line.startsWith("### ") -> {
+                        withStyle(SpanStyle(fontSize = 11.sp, color = onSurface.copy(alpha = 0.65f))) {
+                            appendInlineMarkdown(line.removePrefix("### "))
+                        }
+                    }
+                    line.startsWith("- ") || line.startsWith("* ") -> {
+                        withStyle(SpanStyle(color = onSurface.copy(alpha = 0.7f), fontSize = 11.sp)) {
+                            append("• ")
+                            appendInlineMarkdown(line.drop(2))
+                        }
+                    }
+                    CARD_ORDERED_LINE_REGEX.matches(line) -> {
+                        withStyle(SpanStyle(color = onSurface.copy(alpha = 0.7f), fontSize = 11.sp)) {
+                            appendInlineMarkdown(line.replace(NUMBERED_PREFIX_REGEX, ""))
+                        }
+                    }
+                    else -> {
+                        withStyle(SpanStyle(color = onSurface.copy(alpha = 0.7f), fontSize = 11.sp)) {
+                            appendInlineMarkdown(line)
+                        }
                     }
                 }
-                line.startsWith("## ") -> {
-                    withStyle(SpanStyle(fontSize = 11.sp, color = onSurface.copy(alpha = 0.75f))) {
-                        appendInlineMarkdown(line.removePrefix("## "))
-                    }
-                }
-                line.startsWith("### ") -> {
-                    withStyle(SpanStyle(fontSize = 11.sp, color = onSurface.copy(alpha = 0.65f))) {
-                        appendInlineMarkdown(line.removePrefix("### "))
-                    }
-                }
-                line.startsWith("- ") || line.startsWith("* ") -> {
-                    withStyle(SpanStyle(color = onSurface.copy(alpha = 0.7f), fontSize = 11.sp)) {
-                        append("• ")
-                        appendInlineMarkdown(line.drop(2))
-                    }
-                }
-                line.matches(Regex("^\\d+\\. .*")) -> {
-                    withStyle(SpanStyle(color = onSurface.copy(alpha = 0.7f), fontSize = 11.sp)) {
-                        appendInlineMarkdown(line.replace(Regex("^\\d+\\. "), ""))
-                    }
-                }
-                else -> {
-                    withStyle(SpanStyle(color = onSurface.copy(alpha = 0.7f), fontSize = 11.sp)) {
-                        appendInlineMarkdown(line)
-                    }
-                }
+                if (i < previewLines.lastIndex) append("\n")
             }
-            if (i < previewLines.lastIndex) append("\n")
         }
     }
 
@@ -2196,8 +2196,28 @@ fun CardMarkdownPreview(
     )
 }
 
+// Regexes hoisteados: antes se creaban en cada recomposición y por cada línea.
+private val BINOT_META_STRIP_REGEX = Regex("<!--BINOT_META:.*?-->")
+private val MERMAID_BLOCK_STRIP_REGEX = Regex("```mermaid[\\s\\S]*?```", RegexOption.MULTILINE)
+private val MATH_BLOCK_STRIP_REGEX = Regex("\\$\\$[\\s\\S]*?\\$\\$", RegexOption.MULTILINE)
+private val INLINE_MATH_STRIP_REGEX = Regex("""\$[^$\n]+?\$""")
+private val QUOTE_PREFIX_REGEX = Regex("^> ?", RegexOption.MULTILINE)
+private val NUMBERED_PREFIX_REGEX = Regex("^\\d+\\. ")
+private val CARD_ORDERED_LINE_REGEX = Regex("^\\d+\\. .*")
+private val INLINE_MD_PREVIEW_REGEX = Regex("\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_")
+
+private fun cleanMarkdownForPreview(text: String): String {
+    var t = text
+    t = t.replace(BINOT_META_STRIP_REGEX, "")
+    t = t.replace(MERMAID_BLOCK_STRIP_REGEX, "")
+    t = t.replace(MATH_BLOCK_STRIP_REGEX, "")
+    t = t.replace(INLINE_MATH_STRIP_REGEX, "")
+    t = t.replace(QUOTE_PREFIX_REGEX, "")
+    return t.trim()
+}
+
 private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInlineMarkdown(text: String) {
-    val pattern = Regex("\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_")
+    val pattern = INLINE_MD_PREVIEW_REGEX
     var cursor = 0
     for (match in pattern.findAll(text)) {
         if (match.range.first > cursor) append(text.substring(cursor, match.range.first))
