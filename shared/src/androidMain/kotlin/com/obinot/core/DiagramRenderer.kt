@@ -35,6 +35,7 @@ object DiagramRenderer {
     private const val MAX_CACHE_ENTRIES = 24
 
     private val cacheMutex = Mutex()
+    private val renderMutex = Mutex()
     private val cache = LinkedHashMap<String, String>()
 
     private suspend fun cacheGet(key: String): String? = cacheMutex.withLock {
@@ -56,20 +57,22 @@ object DiagramRenderer {
             val key = "${colors.hashCode()}|$code"
             cacheGet(key)?.let { return@withContext DiagramResult.Success(it) }
             try {
-                val svg = renderMermaid(
-                    code,
-                    DiagramTheme(
-                        background = colors.background,
-                        surface = colors.surface,
-                        text = colors.text,
-                        mutedText = colors.mutedText,
-                        border = colors.border,
-                        accent = colors.accent,
-                        fontFamily = colors.fontFamily,
-                        fontSize = colors.fontSize,
-                        dark = colors.dark
+                val svg = renderMutex.withLock {
+                    renderMermaid(
+                        code,
+                        DiagramTheme(
+                            background = colors.background,
+                            surface = colors.surface,
+                            text = colors.text,
+                            mutedText = colors.mutedText,
+                            border = colors.border,
+                            accent = colors.accent,
+                            fontFamily = colors.fontFamily,
+                            fontSize = colors.fontSize,
+                            dark = colors.dark
+                        )
                     )
-                )
+                }
                 cachePut(key, svg)
                 DiagramResult.Success(svg)
             } catch (e: CancellationException) {

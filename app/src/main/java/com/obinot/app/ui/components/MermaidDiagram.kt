@@ -1,6 +1,7 @@
 package com.obinot.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,13 +42,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.obinot.app.R
 import com.obinot.app.ui.theme.LocalIsDuoMode
 import com.obinot.core.DiagramColors
 import com.obinot.core.DiagramRenderer
 import com.obinot.core.DiagramResult
+import java.nio.ByteBuffer
 import java.util.Locale
+
+/** Altura fija de la vista previa: evita saltos de layout mientras Coil decodifica. */
+private val DIAGRAM_PREVIEW_HEIGHT = 220.dp
+
+private fun svgByteBuffer(svg: String): ByteBuffer =
+    ByteBuffer.wrap(svg.toByteArray(Charsets.UTF_8))
 
 /**
  * Native Mermaid diagram: Rust (`mermaid-svg` via UniFFI) renders the SVG,
@@ -60,6 +69,7 @@ fun MermaidDiagram(
     mermaidContent: String,
     modifier: Modifier = Modifier
 ) {
+    if (mermaidContent.isBlank()) return
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val isDuoMode = LocalIsDuoMode.current
@@ -88,11 +98,15 @@ fun MermaidDiagram(
         null -> ShimmerBox(
             modifier = modifier
                 .fillMaxWidth()
-                .height(180.dp)
+                .height(DIAGRAM_PREVIEW_HEIGHT)
         )
         is DiagramResult.Failure -> DiagramErrorCard(current.message, modifier)
         is DiagramResult.Success -> {
-            val svgBytes = remember(current.svg) { current.svg.toByteArray() }
+            val svgBuffer = remember(current.svg) { svgByteBuffer(current.svg) }
+            val request = remember(svgBuffer, context) {
+                ImageRequest.Builder(context).data(svgBuffer).build()
+            }
+            val painter = rememberAsyncImagePainter(model = request)
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = scheme.surfaceVariant.copy(alpha = 0.35f),
@@ -104,16 +118,40 @@ fun MermaidDiagram(
                         RoundedCornerShape(16.dp)
                     )
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context).data(svgBytes).build(),
-                        contentDescription = "Mermaid diagram",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 120.dp, max = 320.dp)
-                            .padding(12.dp)
-                    )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(DIAGRAM_PREVIEW_HEIGHT)
+                ) {
+                    when (painter.state) {
+                        is AsyncImagePainter.State.Success -> {
+                            Image(
+                                painter = painter,
+                                contentDescription = "Mermaid diagram",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(12.dp)
+                            )
+                        }
+                        is AsyncImagePainter.State.Error -> {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.diagram_render_error),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        else -> ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp)
+                        )
+                    }
                     IconButton(
                         onClick = { expanded = true },
                         modifier = Modifier
@@ -130,7 +168,7 @@ fun MermaidDiagram(
             }
             if (expanded) {
                 DiagramFullscreenDialog(
-                    svgBytes = svgBytes,
+                    svg = current.svg,
                     onDismiss = { expanded = false }
                 )
             }
@@ -140,10 +178,14 @@ fun MermaidDiagram(
 
 @Composable
 private fun DiagramFullscreenDialog(
-    svgBytes: ByteArray,
+    svg: String,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val svgBuffer = remember(svg) { svgByteBuffer(svg) }
+    val request = remember(svgBuffer, context) {
+        ImageRequest.Builder(context).data(svgBuffer).build()
+    }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
 
@@ -170,7 +212,7 @@ private fun DiagramFullscreenDialog(
                 }
         ) {
             AsyncImage(
-                model = ImageRequest.Builder(context).data(svgBytes).build(),
+                model = request,
                 contentDescription = stringResource(R.string.diagram_expand),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier

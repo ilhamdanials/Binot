@@ -39,7 +39,7 @@ android {
 
   buildTypes {
     release {
-      isCrunchPngs = false
+      isCrunchPngs = true
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -59,6 +59,17 @@ android {
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/jniLibs").get().asFile)
+  packaging {
+    resources {
+      excludes += setOf(
+        "META-INF/AL2.0",
+        "META-INF/LGPL2.1",
+        "META-INF/DEPENDENCIES",
+        "META-INF/LICENSE*",
+        "META-INF/NOTICE*"
+      )
+    }
+  }
 }
 
 // Compila el core Rust (UniFFI + mermaid-svg) para Android y deja los .so en
@@ -66,14 +77,29 @@ android {
 val cargoNdkBuild = tasks.register<Exec>("cargoNdkBuild") {
   workingDir = rootProject.file("rust/obinot-diagrams")
   val outDir = layout.buildDirectory.dir("generated/jniLibs").get().asFile
+  // Por defecto las 3 ABIs; se puede acotar con -PobinotAbis=arm64-v8a
+  val abis = (project.findProperty("obinotAbis") as String?)
+    ?.split(",")
+    ?.map { it.trim() }
+    ?.filter { it.isNotBlank() }
+    ?.takeIf { it.isNotEmpty() }
+    ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+  inputs.dir(rootProject.file("rust/obinot-diagrams/src"))
+  inputs.file(rootProject.file("rust/obinot-diagrams/Cargo.toml"))
+  inputs.file(rootProject.file("rust/obinot-diagrams/Cargo.lock"))
+  inputs.file(rootProject.file("rust/obinot-diagrams/uniffi.toml"))
+  outputs.dir(outDir)
   doFirst { outDir.mkdirs() }
   commandLine(
-    "cargo", "ndk",
-    "-t", "arm64-v8a",
-    "-t", "armeabi-v7a",
-    "-t", "x86_64",
-    "-o", outDir.absolutePath,
-    "build", "--release"
+    buildList {
+      add("cargo")
+      add("ndk")
+      abis.forEach { abi ->
+        add("-t")
+        add(abi)
+      }
+      addAll(listOf("-o", outDir.absolutePath, "build", "--release"))
+    }
   )
 }
 

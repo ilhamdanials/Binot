@@ -10,6 +10,11 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
+# Optimizaciones agresivas de R8: permitir cambiar accesos privados y
+# renombrar/reempaquetar todo lo que no esté protegido explícitamente.
+-allowaccessmodification
+-repackageclasses 'o'
+
 # ---------- Kotlin metadata ----------
 -keep class kotlin.Metadata { *; }
 -keepclassmembers class **$WhenMappings {
@@ -25,8 +30,10 @@
 }
 -dontwarn kotlinx.coroutines.**
 
-# ---------- Moshi ----------
--keep class com.obinot.app.data.** { *; }
+# ---------- Moshi (KotlinJsonAdapterFactory por reflexión) ----------
+# Solo los DTOs de la API usan Moshi reflectivo. El resto de `data` no
+# necesita keep: Room ya protege sus entidades y R8 puede encogerlo.
+-keep class com.obinot.core.data.api.** { *; }
 -keep class kotlin.reflect.** { *; }
 -keep class kotlin.jvm.internal.** { *; }
 -keep class com.squareup.moshi.** { *; }
@@ -53,21 +60,11 @@
 # ---------- Jetpack Compose ----------
 -dontwarn androidx.compose.**
 
-# ---------- WebView (Mermaid) ----------
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
--dontwarn android.webkit.**
--dontwarn org.chromium.**
-
 # ---------- MaterialKolor ----------
 -dontwarn com.materialkolor.**
 
 # ---------- Serialización genérica ----------
 -keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
-
-# ---------- Firebase AI ----------
--dontwarn com.google.firebase.**
 
 # ---------- RaTeX (LaTeX renderer) ----------
 # RaTeX usa JNI para llamar al core de Rust. R8 no ve esas llamadas

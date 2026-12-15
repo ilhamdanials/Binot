@@ -699,4 +699,5 @@
     <!-- Native Mermaid diagrams -->
     <string name="diagram_expand">Expand diagram</string>
     <string name="diagram_close">Close diagram</string>
+    <string name="diagram_render_error">Could not display the diagram</string>
 </resources>

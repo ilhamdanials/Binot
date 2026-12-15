@@ -60,13 +60,128 @@ pub fn render_mermaid(code: String, theme: DiagramTheme) -> Result<String, Diagr
     let mermaid_theme = to_mermaid_theme(&theme);
     let outcome = catch_unwind(AssertUnwindSafe(|| render_with(&code, &mermaid_theme)));
     match outcome {
-        Ok(Ok(svg)) => Ok(svg),
+        Ok(Ok(svg)) => Ok(normalize_svg_dimensions(svg)),
         Ok(Err(err)) => Err(DiagramError::Render {
             detail: err.to_string(),
         }),
         Err(_) => Err(DiagramError::Internal {
             detail: "mermaid renderer panicked".to_string(),
         }),
+    }
+}
+
+/// Mermaid emite `<svg width="100%" viewBox="0 0 W H">` sin `height`.
+/// AndroidSVG (el decoder que usa Coil) necesita dimensiones numéricas en la
+/// raíz para poder crear el bitmap; con porcentajes falla y la imagen queda
+/// vacía. Aquí fijamos `width`/`height` a partir del `viewBox`.
+fn normalize_svg_dimensions(svg: String) -> String {
+    let Some(tag_start) = svg.find("<svg") else {
+        return svg;
+    };
+    let Some(tag_rel_end) = svg[tag_start..].find('>') else {
+        return svg;
+    };
+    let tag_end = tag_start + tag_rel_end;
+    let original_tag = &svg[tag_start..=tag_end];
+
+    let Some(view_box) = extract_svg_attr(original_tag, "viewBox") else {
+        return svg;
+    };
+    let parts: Vec<&str> = view_box.split_whitespace().collect();
+    if parts.len() != 4 {
+        return svg;
+    }
+    let (Ok(width), Ok(height)) = (parts[2].parse::<f64>(), parts[3].parse::<f64>()) else {
+        return svg;
+    };
+    if !(width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0) {
+        return svg;
+    }
+
+    let mut new_tag = original_tag.to_string();
+    new_tag = remove_svg_attr(&new_tag, "width");
+    new_tag = remove_svg_attr(&new_tag, "height");
+    if extract_svg_attr(&new_tag, "style").is_some_and(|style| style.contains("max-width")) {
+        new_tag = remove_svg_attr(&new_tag, "style");
+    }
+
+    let Some(close_idx) = new_tag.rfind('>') else {
+        return svg;
+    };
+    let insert_pos = if new_tag[..close_idx].ends_with('/') {
+        close_idx - 1
+    } else {
+        close_idx
+    };
+    let attrs = format!(
+        " width=\"{}\" height=\"{}\"",
+        format_svg_number(width),
+        format_svg_number(height)
+    );
+    new_tag.insert_str(insert_pos, &attrs);
+
+    let mut result = String::with_capacity(svg.len() + attrs.len());
+    result.push_str(&svg[..tag_start]);
+    result.push_str(&new_tag);
+    result.push_str(&svg[tag_end + 1..]);
+    result
+}
+
+fn find_svg_attr_start(tag: &str, name: &str) -> Option<usize> {
+    let needle = format!("{}=\"", name);
+    let mut from = 0;
+    while let Some(rel) = tag[from..].find(&needle) {
+        let idx = from + rel;
+        let boundary_ok = idx == 0
+            || tag[..idx]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_whitespace() || c == '<');
+        if boundary_ok {
+            return Some(idx);
+        }
+        from = idx + needle.len();
+    }
+    None
+}
+
+fn extract_svg_attr(tag: &str, name: &str) -> Option<String> {
+    let start = find_svg_attr_start(tag, name)?;
+    let value_start = start + name.len() + 2;
+    let rest = &tag[value_start..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
+}
+
+fn remove_svg_attr(tag: &str, name: &str) -> String {
+    let Some(start) = find_svg_attr_start(tag, name) else {
+        return tag.to_string();
+    };
+    let value_start = start + name.len() + 2;
+    let Some(end_rel) = tag[value_start..].find('"') else {
+        return tag.to_string();
+    };
+    let end = value_start + end_rel + 1;
+    let remove_start = if start > 0 && tag.as_bytes()[start - 1] == b' ' {
+        start - 1
+    } else {
+        start
+    };
+    let mut out = String::with_capacity(tag.len());
+    out.push_str(&tag[..remove_start]);
+    out.push_str(&tag[end..]);
+    out
+}
+
+fn format_svg_number(value: f64) -> String {
+    let rounded = (value * 100.0).round() / 100.0;
+    if (rounded - rounded.round()).abs() < 1e-9 {
+        format!("{}", rounded.round() as i64)
+    } else {
+        format!("{:.2}", rounded)
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_string()
     }
 }
 
@@ -129,8 +244,28 @@ mod tests {
             light(),
         )
         .expect("flowchart should render");
-        assert!(svg.trim_start().starts_with("<svg"), "svg must start with <svg");
+        assert!(
+            svg.trim_start().starts_with("<svg"),
+            "svg must start with <svg"
+        );
         assert!(svg.contains("</svg>"));
+        assert!(
+            !svg.contains("width=\"100%\""),
+            "svg must have numeric width"
+        );
+        assert!(svg.contains("width=\""), "svg must have width");
+        assert!(svg.contains("height=\""), "svg must have height");
+    }
+
+    #[test]
+    fn normalizes_percentage_svg_dimensions_from_viewbox() {
+        let svg = r#"<svg width="100%" viewBox="0 0 236.5 370" style="max-width: 236.5px;"><rect/></svg>"#;
+        let normalized = normalize_svg_dimensions(svg.to_string());
+        assert!(normalized.contains("width=\"236.5\""));
+        assert!(normalized.contains("height=\"370\""));
+        assert!(!normalized.contains("width=\"100%\""));
+        assert!(!normalized.contains("max-width"));
+        assert!(normalized.contains("viewBox=\"0 0 236.5 370\""));
     }
 
     #[test]
@@ -163,10 +298,7 @@ mod tests {
 
     #[test]
     fn invalid_diagram_returns_error_without_panicking() {
-        let result = render_mermaid(
-            "flowchart TD\n    A --> ".to_string(),
-            light(),
-        );
+        let result = render_mermaid("flowchart TD\n    A --> ".to_string(), light());
         assert!(result.is_err());
     }
 }

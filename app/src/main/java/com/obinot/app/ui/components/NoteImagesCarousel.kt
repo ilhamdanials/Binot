@@ -36,6 +36,11 @@ import com.obinot.app.data.NoteImagesRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Altura fija de la tarjeta para que el carrusel no cambie el layout al cargar. */
+private val NOTE_IMAGE_CARD_HEIGHT = 336.dp
+/** Alto del contenido del carrusel (sin el padding vertical de la sección). */
+private val NOTE_IMAGES_SECTION_HEIGHT = 408.dp
+
 /**
  * Sección opcional al final del resumen: busca imágenes relacionadas en
  * Wikipedia/Wikimedia y las muestra en un carrusel. Solo se compone cuando el
@@ -86,8 +91,8 @@ fun NoteImagesSection(
         loading -> ShimmerBox(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .height(180.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .height(NOTE_IMAGES_SECTION_HEIGHT)
         )
         images.isNotEmpty() -> NoteImagesCarousel(
             images = images,
@@ -153,7 +158,9 @@ private fun NoteImagesCarousel(
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(NOTE_IMAGE_CARD_HEIGHT)
             ) {
                 Column {
                     AsyncImage(

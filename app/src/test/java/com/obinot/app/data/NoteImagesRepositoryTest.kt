@@ -47,15 +47,40 @@ class NoteImagesRepositoryTest {
     }
 
     @Test
-    fun buildSearchQueries_ordersTitleLabelsSummaryAndDeduplicates() {
-        val queries = NoteImagesRepository.buildSearchQueries(
-            title = "Photosynthesis",
+    fun extractKeywords_prioritizesTitleSkipsStopwordsAndCapsAtFive() {
+        val keywords = NoteImagesRepository.extractKeywords(
+            title = "Photosynthesis: The Process That Powers Life",
             labels = listOf("Biology", "Plants"),
-            summary = "## Leaf structure\nSome explanatory text here."
+            summary = "## Leaf structure\nChlorophyll absorbs light; chlorophyll captures energy."
         )
-        assertEquals("Photosynthesis", queries[0])
-        assertEquals("Biology Plants", queries[1])
-        assertEquals("Leaf structure", queries[2])
+        assertTrue(keywords.isNotEmpty())
+        assertTrue(keywords.size <= 5)
+        assertEquals("Photosynthesis", keywords.first())
+        assertFalse(keywords.any { it.equals("the", ignoreCase = true) })
+        assertFalse(keywords.any { it.equals("that", ignoreCase = true) })
+        assertFalse(keywords.any { it.equals("process", ignoreCase = true) })
+        assertTrue(keywords.any { it.equals("Biology", ignoreCase = true) })
+    }
+
+    @Test
+    fun extractKeywords_bodyRepetitionDoesNotOutrankTitle() {
+        val keywords = NoteImagesRepository.extractKeywords(
+            title = "Mitochondria",
+            labels = emptyList(),
+            summary = "cell ".repeat(100) + "ATP energy"
+        )
+        assertEquals("Mitochondria", keywords.first())
+    }
+
+    @Test
+    fun buildSearchQueries_returnsUpToFiveUniqueKeywords() {
+        val queries = NoteImagesRepository.buildSearchQueries(
+            title = "Photosynthesis light reaction",
+            labels = listOf("Biology", "Plants", "Chlorophyll"),
+            summary = "## Calvin cycle\nATP glucose"
+        )
+        assertTrue(queries.size <= 5)
+        assertEquals("Photosynthesis", queries.first())
         assertEquals(queries.size, queries.distinctBy { it.lowercase() }.size)
     }
 
@@ -66,7 +91,7 @@ class NoteImagesRepositoryTest {
             labels = listOf("Biology", "Plants"),
             summary = ""
         )
-        assertEquals(listOf("Biology Plants"), queries)
+        assertEquals(listOf("Biology", "Plants"), queries)
     }
 
     @Test

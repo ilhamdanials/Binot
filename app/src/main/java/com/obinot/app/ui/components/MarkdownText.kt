@@ -1,28 +1,16 @@
 package com.obinot.app.ui.components
 
-import android.annotation.SuppressLint
-import android.os.Handler
-import android.os.Looper
 import android.view.ViewGroup
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -46,12 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -174,74 +162,15 @@ private fun resolveRectToPosition(
 }
 
 // ============================================================
-// Assets
+// Shimmer placeholder
 // ============================================================
-
-/**
- * Caché de assets de Mermaid.
- *
- * Tres niveles:
- *  1. Memoria (proceso vivo): la lectura más rápida. Se reutiliza hasta que
- *     el proceso muere.
- *  2. Disco (filesDir): sobrevive entre arranques. Se escribe la primera vez
- *     que se lee del APK. En arranques siguientes se evita descomprimir el
- *     asset del APK.
- *  3. APK (assets): fuente de verdad. Se lee solo si los dos anteriores fallan.
- *
- * La razón del caché en disco: en arranques fríos, leer un asset grande del
- * APK (comprimido con DEFLATE) es ~5x más lento que leer un archivo plano del
- * filesystem. Para Mermaid (~500 KB), la diferencia es perceptible en
- * dispositivos de gama baja.
- */
-private object MermaidAssetCache {
-    private const val CACHE_FILE_NAME = "mermaid_cached.js"
-    @Volatile private var cache: MermaidAssets? = null
-    private val lock = Any()
-
-    fun getMermaid(context: android.content.Context): MermaidAssets {
-        cache?.let { return it }
-        synchronized(lock) {
-            cache?.let { return it }
-            val js = loadFromDisk(context) ?: loadFromAssetsAndCacheToDisk(context)
-            val assets = MermaidAssets(js)
-            cache = assets
-            return assets
-        }
-    }
-
-    private fun loadFromDisk(context: android.content.Context): String? {
-        return try {
-            val file = java.io.File(context.filesDir, CACHE_FILE_NAME)
-            if (file.exists() && file.length() > 0) file.readText() else null
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    private fun loadFromAssetsAndCacheToDisk(context: android.content.Context): String {
-        return try {
-            val js = context.assets.open("mermaid/mermaid.min.js").bufferedReader().readText()
-            try {
-                java.io.File(context.filesDir, CACHE_FILE_NAME).writeText(js)
-            } catch (e: Exception) {
-                // Si no se puede escribir (storage lleno, etc.), seguimos con
-                // el JS leído del APK. El caché en memoria igual funciona.
-            }
-            js
-        } catch (e: Exception) {
-            ""
-        }
-    }
-}
-
-data class MermaidAssets(val js: String) {
-    val isReady get() = js.isNotEmpty()
-}
 
 @Composable
 fun ShimmerBox(modifier: Modifier = Modifier) {
     val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
-    val offsetX by infiniteTransition.animateFloat(
+    // Se lee dentro de drawBehind: anima solo la fase de dibujo sin
+    // recomponer el árbol de Compose en cada frame.
+    val offsetXState = infiniteTransition.animateFloat(
         initialValue = -1000f,
         targetValue = 2000f,
         animationSpec = infiniteRepeatable(
@@ -254,16 +183,19 @@ fun ShimmerBox(modifier: Modifier = Modifier) {
     val color1 = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
     val color2 = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
 
-    val brush = Brush.linearGradient(
-        colors = listOf(color1, color2, color1),
-        start = Offset(offsetX, 0f),
-        end = Offset(offsetX + 400f, 400f)
-    )
-
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(brush)
+            .drawBehind {
+                val offsetX = offsetXState.value
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(color1, color2, color1),
+                        start = Offset(offsetX, 0f),
+                        end = Offset(offsetX + 400f, 400f)
+                    )
+                )
+            }
     )
 }
 
@@ -427,227 +359,6 @@ private fun estimateInlineMathSize(latex: String): Pair<Float, Float> {
 }
 
 // ============================================================
-// Mermaid WebView (unchanged)
-// ============================================================
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-fun MermaidWebView(
-    mermaidContent: String,
-    assets: MermaidAssets,
-    isDarkTheme: Boolean,
-    heightCache: SnapshotStateMap<String, Int>,
-    modifier: Modifier = Modifier
-) {
-    if (!assets.isReady) return
-
-    val theme = if (isDarkTheme) "dark" else "default"
-
-    val htmlContent = remember(mermaidContent, theme) {
-        """<!DOCTYPE html>
-<html>
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<style>
-body {
-    background-color: transparent;
-    margin: 0;
-    padding: 8px 4px;
-    overflow-x: auto;
-    overflow-y: hidden;
-}
-.mermaid-container {
-    display: flex;
-    justify-content: flex-start;
-    min-width: min-content;
-}
-::-webkit-scrollbar { height: 4px; }
-::-webkit-scrollbar-thumb { background: #88888888; border-radius: 4px; }
-</style>
-</head>
-<body>
-<div class="mermaid-container" id="mermaid-wrap">
-<pre class="mermaid">${mermaidContent.trim().replace("<", "&lt;").replace(">", "&gt;")}</pre>
-</div>
-<script>${assets.js}</script>
-<script>
-document.addEventListener("DOMContentLoaded", function() {
-    mermaid.initialize({
-        startOnLoad: false,
-        theme: '$theme',
-        securityLevel: 'loose'
-    });
-    
-    var el = document.querySelector('.mermaid');
-    var wrap = document.getElementById('mermaid-wrap');
-    var rawContent = el ? el.textContent.trim() : '(empty)';
-    
-    mermaid.run({
-        nodes: [el],
-        suppressErrors: false
-    }).then(function() {
-        if (window.ResizeObserver) {
-            new ResizeObserver(function(entries) {
-                var h = entries[0].target.getBoundingClientRect().height;
-                if (window.HeightBridge) window.HeightBridge.onHeightReady(Math.ceil(h) + 40);
-            }).observe(wrap);
-        } else {
-            setTimeout(function() {
-                var h = wrap ? wrap.getBoundingClientRect().height : document.body.scrollHeight;
-                if (window.HeightBridge) window.HeightBridge.onHeightReady(Math.ceil(h) + 40);
-            }, 300);
-        }
-    }).catch(function(err) {
-        if (window.ErrorBridge) window.ErrorBridge.onMermaidError(
-            (err && err.message ? err.message : String(err)) + '\n\n--- RAW ---\n' + rawContent
-        );
-        if (window.HeightBridge) window.HeightBridge.onHeightReady(160);
-    });
-});
-</script>
-</body>
-</html>""".trimIndent()
-    }
-
-    var isRendered by remember(htmlContent) { mutableStateOf(false) }
-    var webViewHeightPx by remember(htmlContent) { mutableStateOf(heightCache[htmlContent] ?: -1) }
-    var mermaidError by remember(htmlContent) { mutableStateOf<String?>(null) }
-
-    val density = LocalDensity.current
-    val targetHeightDp = remember(webViewHeightPx) {
-        if (webViewHeightPx == -1) 120.dp
-        else with(density) { webViewHeightPx.toDp() }.coerceAtLeast(1.dp)
-    }
-
-    val animatedHeight by animateDpAsState(
-        targetValue = targetHeightDp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
-        label = "mermaidHeight"
-    )
-
-    val webViewAlpha by animateFloatAsState(
-        targetValue = if (isRendered) 1f else 0.01f,
-        animationSpec = tween(400),
-        label = "webviewAlpha"
-    )
-
-    val capturedHtmlContent = htmlContent
-    val capturedHeightCache = heightCache
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(animatedHeight)
-    ) {
-        AndroidView(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    // Aísla el WebView en su propio buffer. Sin esto, cuando el
-                    // sharedBounds / predictiveBack de ResultScreen aplica un
-                    // graphicsLayer al padre, el GLFunctor del WebView queda
-                    // apuntando a un SkSurface inválido y crashea en
-                    // SkSurface::getCanvas()+16.
-                    compositingStrategy = CompositingStrategy.Offscreen
-                }
-                .alpha(webViewAlpha),
-            factory = { ctx ->
-                android.webkit.WebView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    // Red de seguridad: si algún OEM (Samsung One UI 6/7) sigue
-                    // crasheando con el GLFunctor acelerado, forzamos software.
-                    // Los diagramas Mermaid son estáticos, no se nota el costo.
-                    setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
-                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    isVerticalScrollBarEnabled = false
-                    isHorizontalScrollBarEnabled = false
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.defaultTextEncodingName = "utf-8"
-                    @Suppress("DEPRECATION")
-                    settings.allowFileAccessFromFileURLs = true
-                    webViewClient = android.webkit.WebViewClient()
-                    webChromeClient = android.webkit.WebChromeClient()
-
-                    addJavascriptInterface(object : Any() {
-                        @android.webkit.JavascriptInterface
-                        fun onHeightReady(height: Int) {
-                            Handler(Looper.getMainLooper()).post {
-                                val d = ctx.resources.displayMetrics.density
-                                val px = (height * d).toInt().coerceAtLeast(1)
-                                capturedHeightCache[capturedHtmlContent] = px
-                                webViewHeightPx = px
-                                isRendered = true
-                            }
-                        }
-                    }, "HeightBridge")
-                    addJavascriptInterface(object : Any() {
-                        @android.webkit.JavascriptInterface
-                        fun onMermaidError(errorMsg: String) {
-                            android.util.Log.e("MermaidDebug", "=== MERMAID ERROR ===\n$errorMsg")
-                            Handler(Looper.getMainLooper()).post {
-                                mermaidError = errorMsg
-                                isRendered = true
-                            }
-                        }
-                    }, "ErrorBridge")
-                    tag = ""
-                }
-            },
-            update = { webView ->
-                if (webView.tag != capturedHtmlContent) {
-                    webView.tag = capturedHtmlContent
-                    webView.loadDataWithBaseURL(
-                        "file:///android_asset/mermaid/",
-                        capturedHtmlContent,
-                        "text/html",
-                        "UTF-8",
-                        null
-                    )
-                }
-            },
-            onRelease = { webView ->
-                try {
-                    webView.stopLoading()
-                    webView.loadUrl("about:blank")
-                    webView.clearHistory()
-                    webView.removeAllViews()
-                    webView.destroy()
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-        )
-
-        AnimatedVisibility(
-            visible = !isRendered,
-            enter = fadeIn(),
-            exit = fadeOut(animationSpec = tween(400))
-        ) {
-            ShimmerBox(modifier = Modifier.fillMaxSize().padding(vertical = 4.dp))
-        }
-    }
-
-    mermaidError?.let { err ->
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.errorContainer)
-                .padding(10.dp)
-        ) {
-            Text("⚠ Mermaid Error", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text(err, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-        }
-    }
-}
-
-// ============================================================
 // Markdown parser
 // ============================================================
 
@@ -673,7 +384,10 @@ private fun parseMarkdownItems(lines: List<String>): List<MarkdownItem> {
         val line = lines[i]
         val trimmed = line.trim()
 
-        if (trimmed.lowercase().startsWith("```mermaid")) {
+        if (
+            trimmed.startsWith("```") &&
+            trimmed.removePrefix("```").trim().substringBefore(' ').lowercase() == "mermaid"
+        ) {
             val startIndex = i
             val content = StringBuilder()
             i++
@@ -683,7 +397,10 @@ private fun parseMarkdownItems(lines: List<String>): List<MarkdownItem> {
                 i++
             }
             if (i < lines.size) i++
-            items.add(MarkdownItem.MermaidBlock(content.toString(), startIndex))
+            val diagramSource = content.toString().trim()
+            if (diagramSource.isNotEmpty()) {
+                items.add(MarkdownItem.MermaidBlock(diagramSource, startIndex))
+            }
             continue
         }
 
@@ -874,13 +591,14 @@ fun MarkdownText(
         markdownItems?.forEach { item ->
             val lineKey = item.lineKey()
 
-            Box(
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    val y = coords.positionInParent().y.toInt()
-                    if (linePositions?.get(lineKey) != y) linePositions?.set(lineKey, y)
-                }
-            ) {
-                when (item) {
+            key(lineKey) {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val y = coords.positionInParent().y.toInt()
+                        if (linePositions?.get(lineKey) != y) linePositions?.set(lineKey, y)
+                    }
+                ) {
+                    when (item) {
                     is MarkdownItem.MathBlock -> {
                         val latexContent = item.rawText
                             .trim()
@@ -1097,6 +815,7 @@ fun MarkdownText(
                             )
                         }
                     }
+                }
                 }
             }
         }
