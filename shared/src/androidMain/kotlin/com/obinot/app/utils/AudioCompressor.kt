@@ -42,7 +42,7 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * La documentación oficial lo marca como el método preferido desde API 21.
  */
-object AudioCompressor {
+object PlatformAudioCompressor {
 
     private const val TAG = "AudioCompressor"
 

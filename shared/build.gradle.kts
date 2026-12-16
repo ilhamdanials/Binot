@@ -53,6 +53,7 @@ kotlin {
             implementation(libs.okio)
             implementation(libs.androidx.datastore.preferences.core)
             implementation(libs.androidx.room.runtime)
+            implementation(libs.androidx.lifecycle.viewmodel)
         }
         androidMain.dependencies {
             implementation(project.dependencies.platform(libs.androidx.compose.bom))

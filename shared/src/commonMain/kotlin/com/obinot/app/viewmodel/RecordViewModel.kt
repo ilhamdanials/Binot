@@ -1,16 +1,20 @@
 package com.obinot.app.viewmodel
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
+import com.obinot.app.platform.PlatformContext
+import com.obinot.app.platform.startRecordingService
+import com.obinot.app.platform.stopRecordingService
+import com.obinot.app.utils.AudioRecorder
+import com.obinot.core.data.AudioMarkers
 import com.obinot.core.data.providers.ProviderCapability
 import com.obinot.app.data.providers.ProviderRouter
-import com.obinot.app.utils.AudioRecorderManager
-import com.obinot.app.utils.RecordingService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -24,11 +28,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class RecordViewModel(
-    private val audioRecorderManager: AudioRecorderManager,
+    private val audioRecorderManager: AudioRecorder,
     private val repository: NoteRepository,
     private val geminiApiKey: String,
     private val groqApiKey: String,
-    private val appContext: Context,
+    private val appContext: PlatformContext,
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
@@ -86,7 +90,7 @@ class RecordViewModel(
             pendingAudioPath = audioRecorderManager.stopRecording()
             stopTimer()
             _isPaused.value = false
-            RecordingService.stop(appContext)
+            stopRecordingService(appContext)
         } else {
             _isPaused.value = false
             pendingAudioPath = null
@@ -109,13 +113,13 @@ class RecordViewModel(
         stopTimer()
         _isPaused.value = false
         _recordingSeconds.value = 0
-        RecordingService.stop(appContext)
+        stopRecordingService(appContext)
     }
 
     private fun maybeStartBackgroundService() {
         viewModelScope.launch {
             if (settingsRepository.backgroundRecordingFlow.first()) {
-                RecordingService.start(appContext)
+                startRecordingService(appContext)
             }
         }
     }
@@ -139,7 +143,7 @@ class RecordViewModel(
         pendingAudioPath = audioRecorderManager.stopRecording()
         _isPaused.value = false
         _recordingSeconds.value = 0
-        RecordingService.stop(appContext)
+        stopRecordingService(appContext)
     }
 
     private fun startTimer() {
@@ -183,9 +187,9 @@ class RecordViewModel(
         val text = if (recordMode == 1) {
             val phoneText = recognizedText.value.trim()
             if (phoneText.isNotEmpty()) {
-                "${AudioRecorderManager.PHONE_TRANSCRIPTION_MARKER}\n$phoneText"
+                "${AudioMarkers.PHONE_TRANSCRIPTION_MARKER}\n$phoneText"
             } else {
-                AudioRecorderManager.PENDING_TRANSCRIPTION
+                AudioMarkers.PENDING_TRANSCRIPTION
             }
         } else {
             recognizedText.value.trim()
@@ -284,23 +288,21 @@ class RecordViewModel(
         audioRecorderManager.stopRecording()
         stopTimer()
         _isPaused.value = false
-        RecordingService.stop(appContext)
+        stopRecordingService(appContext)
     }
 
     companion object {
         fun provideFactory(
-            audioRecorderManager: AudioRecorderManager,
+            audioRecorderManager: AudioRecorder,
             repository: NoteRepository,
             geminiApiKey: String,
             groqApiKey: String,
-            appContext: Context,
+            appContext: PlatformContext,
             settingsRepository: SettingsRepository
-        ): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return RecordViewModel(audioRecorderManager, repository, geminiApiKey, groqApiKey, appContext, settingsRepository) as T
-                }
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                RecordViewModel(audioRecorderManager, repository, geminiApiKey, groqApiKey, appContext, settingsRepository)
             }
+        }
     }
 }

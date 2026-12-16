@@ -1,24 +1,28 @@
 package com.obinot.app.viewmodel
 
-import android.app.DownloadManager
-import android.content.Context
-import android.os.Build
-import android.content.Intent
-import android.net.Uri
-import android.os.Environment
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.obinot.core.R
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.obinot.app.data.LabelEntity
 import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
-import com.obinot.app.data.providers.ProviderHttp
 import com.obinot.app.data.SettingsRepository
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.Types
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import com.obinot.app.data.providers.ProviderHttp
+import com.obinot.app.platform.PlatformContext
+import com.obinot.app.platform.PlatformUri
+import com.obinot.app.platform.appStrings
+import com.obinot.app.platform.deleteAvatarFile
+import com.obinot.app.platform.downloadApk
+import com.obinot.app.platform.promptInstallApk
+import com.obinot.app.platform.readBackupArchive
+import com.obinot.app.platform.requiredPermissionsAfterRestore
+import com.obinot.app.platform.saveAvatarFromUri
+import com.obinot.app.platform.writeBackupZip
+import com.obinot.app.platform.writeLegacyBackupZip
+import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,16 +32,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
-import io.ktor.client.plugins.ResponseException
-import java.io.BufferedReader
-import java.io.File
-import java.io.InputStreamReader
-import java.util.zip.CRC32
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 enum class UpdateState { Idle, Checking, Available, Downloading, Downloaded, Error }
 
@@ -242,35 +247,19 @@ class SettingsViewModel(
     val latestVersionStr: StateFlow<String> = _latestVersionStr.asStateFlow()
 
     private var apkDownloadUrl: String? = null
-    private var downloadedApkUri: Uri? = null
-
-    private val moshi = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
-    private val notesListType = Types.newParameterizedType(List::class.java, NoteEntity::class.java)
-    private val notesAdapter = moshi.adapter<List<NoteEntity>>(notesListType)
+    private var downloadedApkUri: PlatformUri? = null
 
     fun saveUserName(name: String) {
         viewModelScope.launch { settingsRepository.saveUserName(name) }
     }
 
     /** Copia la imagen elegida con el Photo Picker a filesDir/avatar.jpg (offline, sin permisos). */
-    fun saveProfileAvatar(context: Context, uri: Uri) {
-        val appContext = context.applicationContext
+    fun saveProfileAvatar(context: PlatformContext, uri: PlatformUri) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val dest = File(appContext.filesDir, "avatar.jpg")
-                val tmp = File(appContext.filesDir, "avatar_tmp.jpg")
-                appContext.contentResolver.openInputStream(uri)?.use { input ->
-                    tmp.outputStream().use { output -> input.copyTo(output) }
-                } ?: return@launch
-                if (tmp.exists() && tmp.length() > 0) {
-                    if (dest.exists()) dest.delete()
-                    if (!tmp.renameTo(dest)) {
-                        tmp.copyTo(dest, overwrite = true)
-                        tmp.delete()
-                    }
-                    settingsRepository.saveProfileAvatarPath(dest.absolutePath)
-                } else {
-                    tmp.delete()
+                val path = saveAvatarFromUri(context, uri)
+                if (path != null) {
+                    settingsRepository.saveProfileAvatarPath(path)
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -278,12 +267,9 @@ class SettingsViewModel(
         }
     }
 
-    fun clearProfileAvatar(context: Context) {
-        val appContext = context.applicationContext
+    fun clearProfileAvatar(context: PlatformContext) {
         viewModelScope.launch(Dispatchers.IO) {
-            try {
-                File(appContext.filesDir, "avatar.jpg").delete()
-            } catch (_: Exception) { }
+            deleteAvatarFile(context)
             settingsRepository.saveProfileAvatarPath(null)
         }
     }
@@ -397,8 +383,9 @@ class SettingsViewModel(
         }
     }
 
-    fun exportBackup(context: Context, uri: Uri, onResult: (String) -> Unit) {
+    fun exportBackup(context: PlatformContext, uri: PlatformUri, onResult: (String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
+            val strings = appStrings(context)
             try {
                 val notes = noteRepository.getAllNotesSync()
                 val labels = labelRepository.getAllLabelsSync()
@@ -416,172 +403,80 @@ class SettingsViewModel(
                 val nativePicker = settingsRepository.nativePickerFlow.first()
                 val colorStyle = settingsRepository.colorStyleFlow.first()
 
-                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    ZipOutputStream(outputStream).use { zos ->
-                        val notesForJson: List<NoteEntity> = notes.map { note ->
-                            val audioPath: String? = note.audioPath
-                            val audioFileName: String? = if (audioPath != null) File(audioPath).name else null
-                            note.copy(audioPath = audioFileName)
-                        }
-                        val notesJson = notesAdapter.toJson(notesForJson)
-                        writeBytesToZip(zos, "notes.json", notesJson.toByteArray(Charsets.UTF_8))
-
-                        notes.forEach { note ->
-                            val audioPath = note.audioPath
-                            if (audioPath != null) {
-                                val audioFile = File(audioPath)
-                                if (audioFile.exists()) {
-                                    writeStoredFileToZip(zos, "audio/${audioFile.name}", audioFile)
-                                }
+                val labelsJson = buildJsonObject {
+                    put("version", BACKUP_FORMAT_VERSION)
+                    putJsonArray("labels") {
+                        labels.forEach { label ->
+                            addJsonObject {
+                                put("name", label.name)
+                                put("colorHex", label.colorHex)
                             }
                         }
-
-                        val labelsArray = JSONArray()
-                        labels.forEach { label ->
-                            val labelObj = JSONObject()
-                            labelObj.put("name", label.name)
-                            labelObj.put("colorHex", label.colorHex)
-                            labelsArray.put(labelObj)
-                        }
-                        val labelsObj = JSONObject()
-                        labelsObj.put("version", BACKUP_FORMAT_VERSION)
-                        labelsObj.put("labels", labelsArray)
-                        writeBytesToZip(zos, "labels.json", labelsObj.toString().toByteArray(Charsets.UTF_8))
-
-                        // Profile avatar image is stored locally only and intentionally
-                        // excluded from backups so .binotbak stays small.
-                        val settingsObj = JSONObject()
-                        settingsObj.put("userName", userName)
-                        settingsObj.put("themeMode", themeMode)
-                        settingsObj.put("recordMode", recordMode)
-                        settingsObj.put("aiProvider", aiProvider)
-                        settingsObj.put("aiLanguage", aiLanguage)
-                        settingsObj.put("aiTask", aiTask)
-                        settingsObj.put("aiFormat", aiFormat)
-                        settingsObj.put("autoCompressionMode", autoCompressionMode)
-                        settingsObj.put("liveTranscriptEnabled", liveTranscript)
-                        settingsObj.put("backgroundRecordingEnabled", backgroundRecording)
-                        settingsObj.put("nativePickerEnabled", nativePicker)
-                        settingsObj.put("colorStyle", colorStyle)
-                        writeBytesToZip(zos, "settings.json", settingsObj.toString().toByteArray(Charsets.UTF_8))
-
-                        val metaObj = JSONObject()
-                        metaObj.put("formatVersion", BACKUP_FORMAT_VERSION)
-                        metaObj.put("createdBy", "Obinot")
-                        metaObj.put("exportedAt", System.currentTimeMillis())
-                        metaObj.put("appVersion", "2.0.0")
-                        writeBytesToZip(zos, "obinot_backup_meta.json", metaObj.toString().toByteArray(Charsets.UTF_8))
                     }
-                }
-                launch(Dispatchers.Main) { onResult(context.getString(R.string.backup_successful)) }
+                }.toString()
+
+                // Profile avatar image is stored locally only and intentionally
+                // excluded from backups so .binotbak stays small.
+                val settingsJson = buildJsonObject {
+                    put("userName", userName)
+                    put("themeMode", themeMode)
+                    put("recordMode", recordMode)
+                    put("aiProvider", aiProvider)
+                    put("aiLanguage", aiLanguage)
+                    put("aiTask", aiTask)
+                    put("aiFormat", aiFormat)
+                    put("autoCompressionMode", autoCompressionMode)
+                    put("liveTranscriptEnabled", liveTranscript)
+                    put("backgroundRecordingEnabled", backgroundRecording)
+                    put("nativePickerEnabled", nativePicker)
+                    put("colorStyle", colorStyle)
+                }.toString()
+
+                writeBackupZip(context, uri, notes, labelsJson, settingsJson, BACKUP_FORMAT_VERSION)
+                launch(Dispatchers.Main) { onResult(strings.get("backup_successful")) }
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onResult(context.getString(R.string.backup_failed, e.message ?: "")) }
+                launch(Dispatchers.Main) { onResult(strings.get("backup_failed", e.message ?: "")) }
             }
         }
     }
 
-    fun exportBackupLegacy(context: Context, uri: Uri, onResult: (String) -> Unit) {
+    fun exportBackupLegacy(context: PlatformContext, uri: PlatformUri, onResult: (String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
+            val strings = appStrings(context)
             try {
                 val notes = noteRepository.getAllNotesSync()
-
-                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    ZipOutputStream(outputStream).use { zos ->
-                        val notesForJson: List<NoteEntity> = notes.map { note ->
-                            val audioPath: String? = note.audioPath
-                            val audioFileName: String? = if (audioPath != null) File(audioPath).name else null
-                            note.copy(audioPath = audioFileName)
-                        }
-                        val jsonStr = notesAdapter.toJson(notesForJson)
-                        writeBytesToZip(zos, "notes.json", jsonStr.toByteArray(Charsets.UTF_8))
-
-                        notes.forEach { note ->
-                            val audioPath = note.audioPath
-                            if (audioPath != null) {
-                                val audioFile = File(audioPath)
-                                if (audioFile.exists()) {
-                                    writeStoredFileToZip(zos, "audio/${audioFile.name}", audioFile)
-                                }
-                            }
-                        }
-                    }
-                }
-                launch(Dispatchers.Main) { onResult(context.getString(R.string.backup_legacy_successful)) }
+                writeLegacyBackupZip(context, uri, notes)
+                launch(Dispatchers.Main) { onResult(strings.get("backup_legacy_successful")) }
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onResult(context.getString(R.string.backup_legacy_failed, e.message ?: "")) }
+                launch(Dispatchers.Main) { onResult(strings.get("backup_legacy_failed", e.message ?: "")) }
             }
         }
     }
 
-    fun importBackup(context: Context, uri: Uri, onResult: (ImportResult) -> Unit) {
+    fun importBackup(context: PlatformContext, uri: PlatformUri, onResult: (ImportResult) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
+            val strings = appStrings(context)
             try {
-                val audioDir = File(context.filesDir, "audio_records").apply { mkdirs() }
-                var notesJson: String? = null
-                var labelsJson: String? = null
-                var settingsJson: String? = null
-                val extractedAudioFiles = mutableMapOf<String, File>()
-
-                try {
-                    context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                        ZipInputStream(inputStream).use { zis ->
-                            var entry = zis.nextEntry
-                            while (entry != null) {
-                                val entryName = entry.name
-                                if (entryName == "notes.json") {
-                                    notesJson = zis.bufferedReader(Charsets.UTF_8).readText()
-                                } else if (entryName == "labels.json") {
-                                    labelsJson = zis.bufferedReader(Charsets.UTF_8).readText()
-                                } else if (entryName == "settings.json") {
-                                    settingsJson = zis.bufferedReader(Charsets.UTF_8).readText()
-                                } else if (entryName.startsWith("audio/")) {
-                                    val fileName = entryName.removePrefix("audio/")
-                                    if (fileName.isNotEmpty()) {
-                                        val destFile = File(audioDir, fileName)
-                                        destFile.outputStream().use { zis.copyTo(it) }
-                                        extractedAudioFiles[fileName] = destFile
-                                    }
-                                }
-                                zis.closeEntry()
-                                entry = zis.nextEntry
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    // No es un ZIP. Se intenta fallback JSON puro abajo.
-                }
-
-                if (notesJson == null) {
-                    val sb = StringBuilder()
-                    context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                        BufferedReader(InputStreamReader(inputStream)).use { reader ->
-                            var line = reader.readLine()
-                            while (line != null) {
-                                sb.append(line)
-                                line = reader.readLine()
-                            }
-                        }
-                    }
-                    notesJson = sb.toString()
-                }
-
-                val notes = notesAdapter.fromJson(notesJson!!)
+                val archive = readBackupArchive(context, uri)
+                val notes = archive.notes
                 if (notes == null) {
-                    launch(Dispatchers.Main) { onResult(ImportResult(context.getString(R.string.restore_invalid))) }
+                    launch(Dispatchers.Main) { onResult(ImportResult(strings.get("restore_invalid"))) }
                     return@launch
                 }
 
-                if (settingsJson != null) {
+                val importedSettingsJson = archive.settingsJson
+                if (importedSettingsJson != null) {
                     try {
-                        applyImportedSettings(settingsJson!!)
+                        applyImportedSettings(importedSettingsJson)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
                 }
 
-                if (labelsJson != null) {
+                val importedLabelsJson = archive.labelsJson
+                if (importedLabelsJson != null) {
                     try {
-                        applyImportedLabels(labelsJson!!)
+                        applyImportedLabels(importedLabelsJson)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
@@ -590,7 +485,7 @@ class SettingsViewModel(
                 val remappedNotes = notes.map { note ->
                     val audioFileName = note.audioPath
                     val finalAudioPath: String? = if (audioFileName != null) {
-                        extractedAudioFiles[audioFileName]?.absolutePath ?: note.audioPath
+                        archive.audioPaths[audioFileName] ?: note.audioPath
                     } else {
                         null
                     }
@@ -599,11 +494,11 @@ class SettingsViewModel(
                 noteRepository.deleteAllNotes()
                 noteRepository.insertNotes(remappedNotes)
 
-                val isV2 = labelsJson != null || settingsJson != null
+                val isV2 = importedLabelsJson != null || importedSettingsJson != null
                 val msg = if (isV2) {
-                    context.getString(R.string.restore_successful)
+                    strings.get("restore_successful")
                 } else {
-                    context.getString(R.string.restore_successful_legacy)
+                    strings.get("restore_successful_legacy")
                 }
 
                 // Detectar qué permisos activó el backup. Se chequea acá
@@ -617,7 +512,7 @@ class SettingsViewModel(
                 }
             } catch (e: Exception) {
                 launch(Dispatchers.Main) {
-                    onResult(ImportResult(context.getString(R.string.restore_failed, e.message ?: "")))
+                    onResult(ImportResult(strings.get("restore_failed", e.message ?: "")))
                 }
             }
         }
@@ -638,43 +533,40 @@ class SettingsViewModel(
      * que le devolvemos.
      */
     private suspend fun computeRequiredPermissionsAfterRestore(): List<String> {
-        val permissions = mutableListOf<String>()
-
         // Background recording usa un foreground service con notificación
         // persistente. En Android 13+ sin POST_NOTIFICATIONS el service
         // igual corre, pero la notificación no se muestra.
         val bgRecording = settingsRepository.backgroundRecordingFlow.first()
-        if (bgRecording && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissions.add(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
-
-        return permissions
+        return requiredPermissionsAfterRestore(bgRecording)
     }
 
     private suspend fun applyImportedSettings(settingsJson: String) {
-        val obj = JSONObject(settingsJson)
-        if (obj.has("userName")) settingsRepository.saveUserName(obj.optString("userName", ""))
-        if (obj.has("themeMode")) settingsRepository.saveThemeMode(obj.optInt("themeMode", 0))
-        if (obj.has("recordMode")) settingsRepository.saveRecordMode(obj.optInt("recordMode", 0))
-        if (obj.has("aiProvider")) settingsRepository.saveAiProvider(obj.optInt("aiProvider", 0))
-        if (obj.has("aiLanguage")) settingsRepository.saveAiLanguage(obj.optString("aiLanguage", "English"))
-        if (obj.has("aiTask")) settingsRepository.saveAiTask(obj.optInt("aiTask", 0))
-        if (obj.has("aiFormat")) settingsRepository.saveAiFormat(obj.optInt("aiFormat", 0))
-        if (obj.has("autoCompressionMode")) settingsRepository.saveAutoCompressionMode(obj.optInt("autoCompressionMode", 1))
-        if (obj.has("liveTranscriptEnabled")) settingsRepository.saveLiveTranscript(obj.optBoolean("liveTranscriptEnabled", false))
-        if (obj.has("backgroundRecordingEnabled")) settingsRepository.saveBackgroundRecording(obj.optBoolean("backgroundRecordingEnabled", false))
-        if (obj.has("nativePickerEnabled")) settingsRepository.saveNativePicker(obj.optBoolean("nativePickerEnabled", false))
-        if (obj.has("colorStyle")) settingsRepository.saveColorStyle(obj.optInt("colorStyle", 0))
+        val obj = Json.parseToJsonElement(settingsJson) as? JsonObject ?: return
+        fun str(name: String, def: String): String = (obj[name] as? JsonPrimitive)?.contentOrNull ?: def
+        fun int(name: String, def: Int): Int = (obj[name] as? JsonPrimitive)?.intOrNull ?: def
+        fun bool(name: String, def: Boolean): Boolean = (obj[name] as? JsonPrimitive)?.booleanOrNull ?: def
+        if (obj.containsKey("userName")) settingsRepository.saveUserName(str("userName", ""))
+        if (obj.containsKey("themeMode")) settingsRepository.saveThemeMode(int("themeMode", 0))
+        if (obj.containsKey("recordMode")) settingsRepository.saveRecordMode(int("recordMode", 0))
+        if (obj.containsKey("aiProvider")) settingsRepository.saveAiProvider(int("aiProvider", 0))
+        if (obj.containsKey("aiLanguage")) settingsRepository.saveAiLanguage(str("aiLanguage", "English"))
+        if (obj.containsKey("aiTask")) settingsRepository.saveAiTask(int("aiTask", 0))
+        if (obj.containsKey("aiFormat")) settingsRepository.saveAiFormat(int("aiFormat", 0))
+        if (obj.containsKey("autoCompressionMode")) settingsRepository.saveAutoCompressionMode(int("autoCompressionMode", 1))
+        if (obj.containsKey("liveTranscriptEnabled")) settingsRepository.saveLiveTranscript(bool("liveTranscriptEnabled", false))
+        if (obj.containsKey("backgroundRecordingEnabled")) settingsRepository.saveBackgroundRecording(bool("backgroundRecordingEnabled", false))
+        if (obj.containsKey("nativePickerEnabled")) settingsRepository.saveNativePicker(bool("nativePickerEnabled", false))
+        if (obj.containsKey("colorStyle")) settingsRepository.saveColorStyle(int("colorStyle", 0))
     }
 
     private suspend fun applyImportedLabels(labelsJson: String) {
-        val obj = JSONObject(labelsJson)
-        val labelsArray = obj.optJSONArray("labels") ?: return
-        for (i in 0 until labelsArray.length()) {
-            val labelObj = labelsArray.getJSONObject(i)
-            val name = labelObj.optString("name", "").trim()
+        val obj = Json.parseToJsonElement(labelsJson) as? JsonObject ?: return
+        val labelsArray = obj["labels"] as? JsonArray ?: return
+        for (item in labelsArray) {
+            val labelObj = item as? JsonObject ?: continue
+            val name = ((labelObj["name"] as? JsonPrimitive)?.contentOrNull ?: "").trim()
             if (name.isBlank()) continue
-            val hex = labelObj.optString("colorHex", LabelEntity.DEFAULT_COLOR)
+            val hex = (labelObj["colorHex"] as? JsonPrimitive)?.contentOrNull ?: LabelEntity.DEFAULT_COLOR
             val existing = labelRepository.getLabel(name)
             if (existing == null) {
                 labelRepository.createLabel(name, hex)
@@ -684,69 +576,8 @@ class SettingsViewModel(
         }
     }
 
-    private fun writeBytesToZip(zos: ZipOutputStream, entryName: String, data: ByteArray) {
-        val entry = ZipEntry(entryName)
-        entry.method = ZipEntry.DEFLATED
-        zos.putNextEntry(entry)
-        zos.write(data)
-        zos.closeEntry()
-    }
-
-    private fun writeStoredFileToZip(zos: ZipOutputStream, entryName: String, source: File) {
-        val fileSize = source.length()
-
-        if (fileSize <= MEMORY_COPY_THRESHOLD) {
-            val data = source.readBytes()
-            val crc = CRC32()
-            crc.update(data)
-            val entry = ZipEntry(entryName)
-            entry.method = ZipEntry.STORED
-            entry.size = data.size.toLong()
-            entry.compressedSize = data.size.toLong()
-            entry.crc = crc.value
-            zos.putNextEntry(entry)
-            zos.write(data)
-            zos.closeEntry()
-            return
-        }
-
-        val tempFile = File.createTempFile("obinot_backup_", ".tmp", source.parentFile)
-        try {
-            val crc = CRC32()
-            var size = 0L
-            source.inputStream().buffered(STREAM_BUFFER_SIZE).use { input ->
-                tempFile.outputStream().buffered(STREAM_BUFFER_SIZE).use { output ->
-                    val buf = ByteArray(STREAM_BUFFER_SIZE)
-                    var len = input.read(buf)
-                    while (len > 0) {
-                        crc.update(buf, 0, len)
-                        output.write(buf, 0, len)
-                        size += len
-                        len = input.read(buf)
-                    }
-                }
-            }
-            val entry = ZipEntry(entryName)
-            entry.method = ZipEntry.STORED
-            entry.size = size
-            entry.compressedSize = size
-            entry.crc = crc.value
-            zos.putNextEntry(entry)
-            tempFile.inputStream().buffered(STREAM_BUFFER_SIZE).use { input ->
-                val buf = ByteArray(STREAM_BUFFER_SIZE)
-                var len = input.read(buf)
-                while (len > 0) {
-                    zos.write(buf, 0, len)
-                    len = input.read(buf)
-                }
-            }
-            zos.closeEntry()
-        } finally {
-            tempFile.delete()
-        }
-    }
-
-    fun checkForUpdate(context: Context, currentVersion: String) {
+    fun checkForUpdate(context: PlatformContext, currentVersion: String) {
+        val strings = appStrings(context)
         _updateState.value = UpdateState.Checking
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -757,7 +588,7 @@ class SettingsViewModel(
                     if (apkDownloadUrl != null) {
                         _updateState.value = UpdateState.Available
                     } else {
-                        _latestVersionStr.value = context.getString(R.string.update_no_apk)
+                        _latestVersionStr.value = strings.get("update_no_apk")
                         _updateState.value = UpdateState.Error
                     }
                 } else {
@@ -767,13 +598,13 @@ class SettingsViewModel(
             } catch (e: ResponseException) {
                 val code = e.response.status.value
                 e.printStackTrace()
-                if (code == 403) _latestVersionStr.value = context.getString(R.string.update_server_limit)
-                else if (code == 404) _latestVersionStr.value = context.getString(R.string.update_no_release)
-                else _latestVersionStr.value = context.getString(R.string.update_http_error, code)
+                if (code == 403) _latestVersionStr.value = strings.get("update_server_limit")
+                else if (code == 404) _latestVersionStr.value = strings.get("update_no_release")
+                else _latestVersionStr.value = strings.get("update_http_error", code)
                 _updateState.value = UpdateState.Error
             } catch (e: Exception) {
                 e.printStackTrace()
-                _latestVersionStr.value = context.getString(R.string.update_network_error)
+                _latestVersionStr.value = strings.get("update_network_error")
                 _updateState.value = UpdateState.Error
             }
         }
@@ -791,89 +622,52 @@ class SettingsViewModel(
         return false
     }
 
-    fun startDownload(context: Context) {
+    fun startDownload(context: PlatformContext) {
         val url = apkDownloadUrl ?: return
         _updateState.value = UpdateState.Downloading
         _downloadProgress.value = 0
-
-        val request = DownloadManager.Request(Uri.parse(url))
-            .setTitle("Obinot Update ${_latestVersionStr.value}")
-            .setDescription("Downloading latest version...")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Obinot_${_latestVersionStr.value}.apk")
-            .setMimeType("application/vnd.android.package-archive")
-
-        val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val downloadId = downloadManager.enqueue(request)
-
+        val version = _latestVersionStr.value
         viewModelScope.launch(Dispatchers.IO) {
-            var isDownloading = true
-            while (isDownloading) {
-                val query = DownloadManager.Query().setFilterById(downloadId)
-                val cursor = downloadManager.query(query)
-                if (cursor != null && cursor.moveToFirst()) {
-                    val bytesDownloadedIndex = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                    val bytesTotalIndex = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                    val statusIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
-
-                    if (bytesDownloadedIndex != -1 && bytesTotalIndex != -1 && statusIndex != -1) {
-                        val bytesDownloaded = cursor.getInt(bytesDownloadedIndex)
-                        val bytesTotal = cursor.getInt(bytesTotalIndex)
-                        val status = cursor.getInt(statusIndex)
-
-                        if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                            _downloadProgress.value = 100
-                            downloadedApkUri = downloadManager.getUriForDownloadedFile(downloadId)
-                            _updateState.value = UpdateState.Downloaded
-                            isDownloading = false
-                            downloadedApkUri?.let { uri -> promptInstall(context, uri) }
-                        } else if (status == DownloadManager.STATUS_FAILED) {
-                            _latestVersionStr.value = context.getString(R.string.update_download_failed)
-                            _updateState.value = UpdateState.Error
-                            isDownloading = false
-                        } else {
-                            if (bytesTotal > 0) {
-                                _downloadProgress.value = ((bytesDownloaded * 100L) / bytesTotal).toInt()
-                            }
-                        }
-                    }
-                    cursor.close()
+            val strings = appStrings(context)
+            downloadApk(
+                context = context,
+                url = url,
+                version = version,
+                onProgress = { percent -> _downloadProgress.value = percent },
+                onCompleted = { uri ->
+                    _downloadProgress.value = 100
+                    downloadedApkUri = uri
+                    _updateState.value = UpdateState.Downloaded
+                    promptInstall(context, uri)
+                },
+                onFailed = {
+                    _latestVersionStr.value = strings.get("update_download_failed")
+                    _updateState.value = UpdateState.Error
                 }
-                delay(500)
-            }
+            )
         }
     }
 
-    fun promptInstall(context: Context, uri: Uri? = downloadedApkUri) {
+    fun promptInstall(context: PlatformContext, uri: PlatformUri? = downloadedApkUri) {
         if (uri == null) return
-        try {
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
-            }
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            _latestVersionStr.value = context.getString(R.string.update_install_failed)
+        val ok = promptInstallApk(context, uri)
+        if (!ok) {
+            _latestVersionStr.value = appStrings(context).get("update_install_failed")
             _updateState.value = UpdateState.Error
         }
     }
 
     companion object {
-        private const val STREAM_BUFFER_SIZE = 64 * 1024
-        private const val MEMORY_COPY_THRESHOLD = 5L * 1024 * 1024
         private const val BACKUP_FORMAT_VERSION = 2
 
         fun provideFactory(
             settingsRepository: SettingsRepository,
             noteRepository: NoteRepository,
             labelRepository: LabelRepository
-        ): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return SettingsViewModel(settingsRepository, noteRepository, labelRepository) as T
-                }
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                SettingsViewModel(settingsRepository, noteRepository, labelRepository)
             }
+        }
     }
 }
