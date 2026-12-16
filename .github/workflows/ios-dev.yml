@@ -28,8 +28,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Two labels in parallel: whichever hosted runner becomes available first.
-        os: [macos-15, macos-14]
+        # All live standard GitHub-hosted macOS labels (macOS 14 was retired 2026-11-02).
+        # Legs run in parallel: whichever runner is available first starts building.
+        os: [macos-latest, macos-15, macos-26, xcode-27, macos-15-intel, macos-26-intel]
     steps:
       - name: Checkout source
         uses: actions/checkout@v6

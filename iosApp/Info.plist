@@ -32,6 +32,8 @@
     </array>
     <key>NSMicrophoneUsageDescription</key>
     <string>Obinot usa el micrófono para grabar notas de voz y transcribirlas.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Obinot usa el reconocimiento de voz para transcribir tus notas en el dispositivo.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Obinot accede a tus fotos para elegir tu foto de perfil.</string>
     <key>UIFileSharingEnabled</key>

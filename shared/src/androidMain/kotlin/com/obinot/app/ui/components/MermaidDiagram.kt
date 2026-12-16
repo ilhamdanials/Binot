@@ -41,23 +41,24 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
-import coil.compose.AsyncImagePainter
-import coil.compose.rememberAsyncImagePainter
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
 import com.obinot.core.R
 import com.obinot.app.ui.theme.LocalIsDuoMode
 import com.obinot.core.DiagramColors
 import com.obinot.core.DiagramRenderer
 import com.obinot.core.DiagramResult
-import java.nio.ByteBuffer
 import java.util.Locale
+import okio.ByteString
+import okio.encodeUtf8
 
 /** Altura fija de la vista previa: evita saltos de layout mientras Coil decodifica. */
 private val DIAGRAM_PREVIEW_HEIGHT = 220.dp
 
-private fun svgByteBuffer(svg: String): ByteBuffer =
-    ByteBuffer.wrap(svg.toByteArray(Charsets.UTF_8))
+// Coil 3 consumes okio ByteString cross-platform (JVM-only ByteBuffer isn't portable).
+private fun svgByteBuffer(svg: String): ByteString = svg.encodeUtf8()
 
 /**
  * Native Mermaid diagram: Rust (`mermaid-svg` via UniFFI) renders the SVG,

@@ -2,9 +2,11 @@ package com.obinot.app
 
 import android.app.Application
 import androidx.room.Room
-import coil.ImageLoader
-import coil.ImageLoaderFactory
-import coil.decode.SvgDecoder
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.svg.SvgDecoder
 import com.obinot.app.data.AppDatabase
 import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteImagesRepository
@@ -19,7 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
-class BinotApplication : Application(), ImageLoaderFactory {
+class BinotApplication : Application(), SingletonImageLoader.Factory {
 
     lateinit var container: AppContainer
 
@@ -31,7 +33,7 @@ class BinotApplication : Application(), ImageLoaderFactory {
      * Coil global con User-Agent descriptivo: Wikimedia/Wikipedia puede
      * rechazar el UA genérico de OkHttp en sus CDN de thumbnails.
      */
-    override fun newImageLoader(): ImageLoader {
+    override fun newImageLoader(context: PlatformContext): ImageLoader {
         val client = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val request = chain.request().newBuilder()
@@ -40,9 +42,11 @@ class BinotApplication : Application(), ImageLoaderFactory {
                 chain.proceed(request)
             }
             .build()
-        return ImageLoader.Builder(this)
-            .components { add(SvgDecoder.Factory()) }
-            .callFactory { client }
+        return ImageLoader.Builder(context)
+            .components {
+                add(SvgDecoder.Factory())
+                add(OkHttpNetworkFetcherFactory(callFactory = { client }))
+            }
             .build()
     }
 
