@@ -21,7 +21,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import com.obinot.app.resources.Res
+import com.obinot.app.resources.*
 import com.obinot.app.ui.components.AudioFilePickerSheet
 import com.obinot.app.ui.components.ObinotFilePickerSheet
 import kotlinx.coroutines.launch

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package com.obinot.app.ui.screens
 
 import com.obinot.app.ui.components.FrostedModalBottomSheet
@@ -89,7 +91,7 @@ import com.obinot.app.platform.rememberFileSharer
 import com.obinot.app.platform.rememberFlagPref
 import com.obinot.app.platform.rememberIsLandscape
 import com.obinot.app.platform.rememberPlatformContext
-import com.obinot.app.resources.Res
+import com.obinot.app.resources.*
 import com.obinot.app.ui.theme.parseHexColor
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
@@ -128,6 +130,7 @@ import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyIconButton
 import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.ui.components.BouncyToggleButton
+import com.obinot.app.ui.components.expressiveSegmentedSpacing
 import com.obinot.app.ui.components.MarkdownText
 import com.obinot.app.ui.components.bouncyClickable
 import com.obinot.app.ui.components.observeBouncyPress
@@ -345,7 +348,7 @@ fun HistoryScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                        horizontalArrangement = Arrangement.spacedBy(expressiveSegmentedSpacing)
                     ) {
                         sortOptions.forEachIndexed { index, (icon, descriptionRes) ->
                             BouncyToggleButton(

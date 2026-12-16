@@ -27,7 +27,7 @@ import coil3.request.ImageRequest
 import coil3.compose.LocalPlatformContext
 import com.obinot.app.platform.rememberExternalUrlOpener
 import com.obinot.app.platform.rememberFileSaveLauncher
-import com.obinot.app.resources.Res
+import com.obinot.app.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import com.obinot.app.data.NoteImage

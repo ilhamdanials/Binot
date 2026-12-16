@@ -46,7 +46,7 @@ import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import com.obinot.app.ui.theme.LocalIsDuoMode
-import com.obinot.app.resources.Res
+import com.obinot.app.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.obinot.core.DiagramColors
 import com.obinot.core.DiagramRenderer

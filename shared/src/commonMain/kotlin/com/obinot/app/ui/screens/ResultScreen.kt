@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package com.obinot.app.ui.screens
 
 import com.obinot.app.ui.components.FrostedModalBottomSheet
@@ -77,7 +79,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.backhandler.PredictiveBackHandler
-import androidx.compose.ui.text.AnnotatedString
 import com.obinot.app.data.formatMillis
 import com.obinot.app.data.platformDisplayLanguage
 import com.obinot.app.platform.PlatformAudioFilePickerSheetHost
@@ -85,7 +86,7 @@ import com.obinot.app.platform.rememberFileCreateLauncher
 import com.obinot.app.platform.rememberFileSharer
 import com.obinot.app.platform.rememberIsLandscape
 import com.obinot.app.platform.rememberPlatformContext
-import com.obinot.app.resources.Res
+import com.obinot.app.resources.*
 import com.obinot.app.ui.components.parseRawHighlights
 import com.obinot.core.data.AudioMarkers
 import org.jetbrains.compose.resources.getString
@@ -166,6 +167,7 @@ fun ResultScreen(
     val context = rememberPlatformContext()
     val fileSharer = rememberFileSharer()
     val note by viewModel.note.collectAsState()
+    val shareBinotText = stringResource(Res.string.result_share_text, note?.title ?: "")
     val isLoading by viewModel.isLoading.collectAsState()
     val loadingMessage by viewModel.loadingMessage.collectAsState()
     val error by viewModel.error.collectAsState()
@@ -739,7 +741,7 @@ fun ResultScreen(
                                         fileSharer(
                                             uri,
                                             "application/zip",
-                                            getString(Res.string.result_share_text, note!!.title)
+                                            shareBinotText
                                         )
                                     }
                                 }

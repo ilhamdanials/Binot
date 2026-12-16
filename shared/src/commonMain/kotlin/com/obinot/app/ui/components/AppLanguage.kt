@@ -3,7 +3,7 @@ package com.obinot.app.ui.components
 import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import com.obinot.app.resources.Res
+import com.obinot.app.resources.*
 
 /**
  * Idiomas soportados por la app (per-app locale). El código "device" sigue el

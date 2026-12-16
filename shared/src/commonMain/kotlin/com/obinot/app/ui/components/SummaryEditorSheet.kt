@@ -32,7 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.obinot.app.resources.Res
+import com.obinot.app.resources.*
 
 /**
  * Sheet para editar el summary (el texto procesado por la IA) como Markdown
