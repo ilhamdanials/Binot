@@ -23,7 +23,7 @@ kotlin {
             isIncludeAndroidResources = true
         }
 
-        compilerOptions.configure {
+        compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
         }
     }
@@ -48,7 +48,7 @@ kotlin {
             implementation(libs.ktor.serialization.kotlinx.json)
         }
         androidMain.dependencies {
-            implementation(platform(libs.androidx.compose.bom))
+            implementation(project.dependencies.platform(libs.androidx.compose.bom))
             implementation(libs.androidx.core.splashscreen)
             implementation(libs.androidx.appcompat)
             implementation(libs.androidx.activity.compose)
