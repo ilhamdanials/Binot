@@ -50,6 +50,7 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
+            implementation(libs.okio)
         }
         androidMain.dependencies {
             implementation(project.dependencies.platform(libs.androidx.compose.bom))
@@ -82,6 +83,9 @@ kotlin {
             implementation(libs.material.kolor)
             implementation(libs.ratex.android)
             implementation(libs.ktor.client.okhttp)
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
         }
         getByName("androidHostTest").dependencies {
             implementation(libs.junit)

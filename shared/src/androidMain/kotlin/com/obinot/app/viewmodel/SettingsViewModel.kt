@@ -14,7 +14,7 @@ import com.obinot.app.data.LabelEntity
 import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
-import com.obinot.app.data.RetrofitClient
+import com.obinot.app.data.providers.ProviderHttp
 import com.obinot.app.data.SettingsRepository
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import retrofit2.HttpException
+import io.ktor.client.plugins.ResponseException
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -750,7 +750,7 @@ class SettingsViewModel(
         _updateState.value = UpdateState.Checking
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val release = RetrofitClient.githubService.getLatestRelease()
+                val release = ProviderHttp.githubLatestRelease()
                 _latestVersionStr.value = release.tag_name
                 if (isVersionGreater(release.tag_name, currentVersion)) {
                     apkDownloadUrl = release.assets?.firstOrNull()?.browser_download_url
@@ -764,11 +764,12 @@ class SettingsViewModel(
                     delay(500)
                     _updateState.value = UpdateState.Idle
                 }
-            } catch (e: HttpException) {
+            } catch (e: ResponseException) {
+                val code = e.response.status.value
                 e.printStackTrace()
-                if (e.code() == 403) _latestVersionStr.value = context.getString(R.string.update_server_limit)
-                else if (e.code() == 404) _latestVersionStr.value = context.getString(R.string.update_no_release)
-                else _latestVersionStr.value = context.getString(R.string.update_http_error, e.code())
+                if (code == 403) _latestVersionStr.value = context.getString(R.string.update_server_limit)
+                else if (code == 404) _latestVersionStr.value = context.getString(R.string.update_no_release)
+                else _latestVersionStr.value = context.getString(R.string.update_http_error, code)
                 _updateState.value = UpdateState.Error
             } catch (e: Exception) {
                 e.printStackTrace()

@@ -10,7 +10,7 @@ import com.obinot.app.data.LabelEntity
 import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
-import com.obinot.app.data.RetrofitClient
+import com.obinot.app.data.providers.ProviderHttp
 import com.obinot.core.data.TextChunker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -336,7 +336,7 @@ class HistoryViewModel(
         if (_latestRelease.value != null) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val release = RetrofitClient.githubService.getLatestRelease()
+                val release = ProviderHttp.githubLatestRelease()
                 if (isVersionGreater(release.tag_name, currentVersion)) {
                     _latestRelease.value = release
                 }

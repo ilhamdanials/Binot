@@ -1,17 +1,13 @@
 package com.obinot.app.data.providers
 
-import android.util.Log
 import com.obinot.core.data.providers.ProviderCapability
 import com.obinot.core.data.providers.ProviderModel
+import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import retrofit2.HttpException
-import java.io.File
-import java.io.IOException
-import java.net.SocketTimeoutException
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.io.IOException
+import okio.Path
 
 data class ProviderCandidate(
     val provider: AiProvider,
@@ -78,7 +74,7 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         if (clean.isEmpty()) return emptyList()
         val (usable, cooling) = clean.partition { !isOnCooldown(providerId, it) }
         val rotated = if (usable.size > 1) {
-            val start = Math.floorMod(rrCounter(providerId).getAndIncrement(), usable.size)
+            val start = nextRoundRobinIndex(providerId, usable.size)
             usable.drop(start) + usable.take(start)
         } else usable
         return rotated + cooling.sortedBy { cooldownExpiry(providerId, it) }
@@ -100,8 +96,8 @@ class ProviderRouter(private val providers: List<AiProvider>) {
                         recordSuccess(candidate.providerId, key)
                         return result
                     }
-                } catch (e: HttpException) {
-                    if (e.code() == 429) {
+                } catch (e: ResponseException) {
+                    if (e.response.status.value == 429) {
                         recordRateLimit(candidate.providerId, key, retryAfterSeconds(e))
                         lastError = e
                         continue
@@ -134,7 +130,7 @@ class ProviderRouter(private val providers: List<AiProvider>) {
 
     suspend fun transcribeWithFallback(
         apiKeys: Map<String, List<String>>,
-        audioFile: File,
+        audioFile: Path,
         preferredProviderId: String? = null
     ): String? = runWithFallback(
         orderCandidates(candidatesFor(ProviderCapability.TRANSCRIPTION, apiKeys), preferredProviderId),
@@ -154,14 +150,13 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         keys.count { !isOnCooldown(providerId, it) }
 
     private fun isRetryable(e: Exception): Boolean = when (e) {
-        is HttpException -> e.code() in RETRYABLE_HTTP_CODES
-        is SocketTimeoutException -> true
+        is ResponseException -> e.response.status.value in RETRYABLE_HTTP_CODES
         is IOException -> true
         else -> false
     }
 
-    private fun retryAfterSeconds(e: HttpException): Long? =
-        e.response()?.headers()?.get("Retry-After")?.trim()?.toLongOrNull()
+    private fun retryAfterSeconds(e: ResponseException): Long? =
+        e.response.headers["Retry-After"]?.trim()?.toLongOrNull()
 
     companion object {
         private const val TAG = "ProviderRouter"
@@ -179,55 +174,71 @@ class ProviderRouter(private val providers: List<AiProvider>) {
 
         private data class CooldownState(val expiry: Long, val strikes: Int)
 
-        private val cooldowns = ConcurrentHashMap<String, CooldownState>()
-        private val strikes = ConcurrentHashMap<String, Int>()
-        private val rrCounters = ConcurrentHashMap<String, AtomicInteger>()
-        private val slotLocks = ConcurrentHashMap<String, Mutex>()
-        private val lastRequestAt = ConcurrentHashMap<String, Long>()
+        private val stateLock = PlatformLock()
+        private val cooldowns = HashMap<String, CooldownState>()
+        private val strikes = HashMap<String, Int>()
+        private val rrCounters = HashMap<String, Int>()
+        private val slotLocks = HashMap<String, Mutex>()
+        private val lastRequestAt = HashMap<String, Long>()
 
         private fun k(providerId: String, apiKey: String) = "$providerId::$apiKey"
-        private fun rrCounter(providerId: String) =
-            rrCounters.getOrPut(providerId) { AtomicInteger(0) }
+
+        private fun nextRoundRobinIndex(providerId: String, size: Int): Int =
+            stateLock.synchronized {
+                val current = rrCounters[providerId] ?: 0
+                rrCounters[providerId] = current + 1
+                ((current % size) + size) % size
+            }
 
         private suspend fun awaitSlot(providerId: String) {
             val spacing = MIN_SPACING_MS[providerId] ?: return
-            slotLocks.getOrPut(providerId) { Mutex() }.withLock {
-                val wait = (lastRequestAt[providerId] ?: 0L) + spacing - System.currentTimeMillis()
+            val slot = stateLock.synchronized { slotLocks.getOrPut(providerId) { Mutex() } }
+            slot.withLock {
+                val wait = stateLock.synchronized {
+                    (lastRequestAt[providerId] ?: 0L) + spacing - providerNowMillis()
+                }
                 if (wait > 0) delay(wait)
-                lastRequestAt[providerId] = System.currentTimeMillis()
+                stateLock.synchronized { lastRequestAt[providerId] = providerNowMillis() }
             }
         }
 
         private fun cooldownExpiry(providerId: String, apiKey: String): Long =
-            cooldowns[k(providerId, apiKey)]?.expiry ?: 0L
+            stateLock.synchronized { cooldowns[k(providerId, apiKey)]?.expiry ?: 0L }
 
-        fun isOnCooldown(providerId: String, apiKey: String): Boolean {
-            val key = k(providerId, apiKey)
-            val state = cooldowns[key] ?: return false
-            if (System.currentTimeMillis() >= state.expiry) {
-                cooldowns.remove(key)   // los strikes se conservan hasta un éxito
-                return false
+        fun isOnCooldown(providerId: String, apiKey: String): Boolean =
+            stateLock.synchronized {
+                val state = cooldowns[k(providerId, apiKey)] ?: return@synchronized false
+                if (providerNowMillis() >= state.expiry) {
+                    cooldowns.remove(k(providerId, apiKey))   // los strikes se conservan hasta un éxito
+                    return@synchronized false
+                }
+                true
             }
-            return true
-        }
 
         /** Marca la key en cooldown escalonado (o según Retry-After). */
         fun recordRateLimit(providerId: String, apiKey: String, retryAfterSec: Long? = null) {
             val key = k(providerId, apiKey)
-            val n = (strikes[key] ?: 0)
-            strikes[key] = n + 1
-            val stepMs = COOLDOWN_STEPS_MS[n.coerceAtMost(COOLDOWN_STEPS_MS.lastIndex)]
-            val ms = if (retryAfterSec != null && retryAfterSec > 0)
-                maxOf(retryAfterSec * 1000L, 5_000L).coerceAtMost(MAX_RETRY_AFTER_MS)
-            else stepMs
-            cooldowns[key] = CooldownState(System.currentTimeMillis() + ms, n + 1)
-            Log.d(TAG, "Key $providerId/${apiKey.take(6)}… cooldown ${ms / 1000}s (strike ${n + 1})")
+            var ms = 0L
+            var strike = 0
+            stateLock.synchronized {
+                val n = (strikes[key] ?: 0)
+                strikes[key] = n + 1
+                val stepMs = COOLDOWN_STEPS_MS[n.coerceAtMost(COOLDOWN_STEPS_MS.lastIndex)]
+                ms = if (retryAfterSec != null && retryAfterSec > 0)
+                    maxOf(retryAfterSec * 1000L, 5_000L).coerceAtMost(MAX_RETRY_AFTER_MS)
+                else stepMs
+                cooldowns[key] = CooldownState(providerNowMillis() + ms, n + 1)
+                strike = n + 1
+            }
+            providerLogDebug(TAG, "Key $providerId/${apiKey.take(6)}… cooldown ${ms / 1000}s (strike $strike)")
         }
 
         fun recordSuccess(providerId: String, apiKey: String) {
             val key = k(providerId, apiKey)
-            cooldowns.remove(key)
-            strikes.remove(key)
+            stateLock.synchronized {
+                cooldowns.remove(key)
+                strikes.remove(key)
+            }
         }
 
         // Compat con llamadas anteriores.

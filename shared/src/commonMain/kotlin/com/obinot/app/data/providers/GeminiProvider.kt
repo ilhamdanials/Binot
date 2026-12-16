@@ -1,7 +1,5 @@
 package com.obinot.app.data.providers
 
-import android.util.Log
-import com.obinot.app.data.RetrofitClient
 import com.obinot.core.data.api.Content
 import com.obinot.core.data.api.FileData
 import com.obinot.core.data.api.GenerateContentRequest
@@ -10,12 +8,10 @@ import com.obinot.core.data.api.GeminiFile
 import com.obinot.core.data.api.Part
 import com.obinot.core.data.providers.ProviderCapability
 import com.obinot.core.data.providers.ProviderModel
+import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.delay
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.RequestBody.Companion.asRequestBody
-import retrofit2.HttpException
-import java.io.File
-import java.io.IOException
+import kotlinx.io.IOException
+import okio.Path
 
 /**
  * Provider de Google Gemini, blindado contra fallos transitorios.
@@ -67,7 +63,7 @@ class GeminiProvider : AiProvider() {
             systemInstruction = Content(parts = listOf(Part(text = systemPrompt))),
             contents = listOf(Content(parts = listOf(Part(text = userPrompt))))
         )
-        val response = RetrofitClient.service.generateContent(
+        val response = ProviderHttp.geminiGenerateContent(
             model = model.id,
             apiKey = apiKey,
             request = request
@@ -78,9 +74,9 @@ class GeminiProvider : AiProvider() {
     override suspend fun transcribe(
         apiKey: String,
         model: ProviderModel,
-        audioFile: File
+        audioFile: Path
     ): String? {
-        if (audioFile.length() == 0L) {
+        if (fileSizeBytes(audioFile) == 0L) {
             throw IOException("Audio file is empty: ${audioFile.absolutePath}")
         }
 
@@ -100,7 +96,7 @@ class GeminiProvider : AiProvider() {
                         )
                     )
                 )
-                val response = RetrofitClient.service.generateContent(
+                val response = ProviderHttp.geminiGenerateContent(
                     model = model.id,
                     apiKey = apiKey,
                     request = request
@@ -152,7 +148,7 @@ class GeminiProvider : AiProvider() {
      */
     private suspend fun uploadWithRetry(
         apiKey: String,
-        audioFile: File,
+        audioFile: Path,
         mimeType: String
     ): GeminiFile {
         val delays = longArrayOf(2_000L, 5_000L)
@@ -160,14 +156,15 @@ class GeminiProvider : AiProvider() {
         while (true) {
             try {
                 return performUpload(apiKey, audioFile, mimeType)
-            } catch (e: HttpException) {
-                if (e.code() !in RETRYABLE_HTTP_CODES || attempt >= delays.size) throw e
-                Log.w(TAG, "Upload HTTP ${e.code()} on attempt ${attempt + 1}, retrying in ${delays[attempt]}ms")
+            } catch (e: ResponseException) {
+                val code = e.response.status.value
+                if (code !in RETRYABLE_HTTP_CODES || attempt >= delays.size) throw e
+                providerLogWarn(TAG, "Upload HTTP $code on attempt ${attempt + 1}, retrying in ${delays[attempt]}ms")
                 delay(delays[attempt])
                 attempt++
             } catch (e: IOException) {
                 if (attempt >= delays.size) throw e
-                Log.w(TAG, "Upload network error on attempt ${attempt + 1}, retrying in ${delays[attempt]}ms", e)
+                providerLogWarn(TAG, "Upload network error on attempt ${attempt + 1}, retrying in ${delays[attempt]}ms", e)
                 delay(delays[attempt])
                 attempt++
             }
@@ -176,16 +173,13 @@ class GeminiProvider : AiProvider() {
 
     private suspend fun performUpload(
         apiKey: String,
-        audioFile: File,
+        audioFile: Path,
         mimeType: String
     ): GeminiFile {
-        val requestBody = audioFile.asRequestBody(mimeType.toMediaTypeOrNull())
-        val uploadResponse = RetrofitClient.service.uploadFile(
+        val uploadResponse = ProviderHttp.geminiUploadFile(
             apiKey = apiKey,
-            contentLength = audioFile.length(),
-            contentType = mimeType,
-            mimeType = mimeType,
-            fileBytes = requestBody
+            fileBytes = readFileBytes(audioFile),
+            mimeType = mimeType
         )
         return uploadResponse.file
             ?: throw IOException("Gemini upload returned no file reference (${uploadResponse.error?.message ?: "unknown"})")
@@ -213,15 +207,15 @@ class GeminiProvider : AiProvider() {
         var lastState = "PROCESSING"
         pollDelays.forEachIndexed { index, delayMs ->
             delay(delayMs)
-            lastState = RetrofitClient.service.getFile(fileName, apiKey).state
+            lastState = ProviderHttp.geminiGetFile(apiKey = apiKey, name = fileName).state
             when (lastState) {
                 "ACTIVE" -> {
-                    Log.d(TAG, "File became ACTIVE after ${index + 1} polls")
+                    providerLogDebug(TAG, "File became ACTIVE after ${index + 1} polls")
                     return
                 }
                 "PROCESSING" -> {
                     if ((index + 1) % 10 == 0) {
-                        Log.d(TAG, "File still PROCESSING after ${index + 1} polls")
+                        providerLogDebug(TAG, "File still PROCESSING after ${index + 1} polls")
                     }
                 }
                 else -> {
@@ -239,9 +233,9 @@ class GeminiProvider : AiProvider() {
      */
     private suspend fun deleteRemoteFile(apiKey: String, fileName: String) {
         try {
-            RetrofitClient.service.deleteFile(fileName, apiKey)
+            ProviderHttp.geminiDeleteFile(apiKey = apiKey, name = fileName)
         } catch (e: Exception) {
-            Log.d(TAG, "Failed to delete remote file $fileName (non-fatal)", e)
+            providerLogDebug(TAG, "Failed to delete remote file $fileName (non-fatal): ${e.message}")
         }
     }
 
@@ -252,7 +246,7 @@ class GeminiProvider : AiProvider() {
      *
      * Reintenta en:
      *  - TransientApiException (empty candidates, empty text, etc.)
-     *  - HttpException con código en RETRYABLE_HTTP_CODES.
+     *  - Respuestas HTTP con código en RETRYABLE_HTTP_CODES.
      *
      * NO reintenta en 400/401/403/413 ni en errores de red puros: para esos,
      * el router hace fallback inmediato sin esperar 15s.
@@ -265,12 +259,13 @@ class GeminiProvider : AiProvider() {
                 return block()
             } catch (e: TransientApiException) {
                 if (attempt >= delays.size) throw e
-                Log.w(TAG, "Transient error on attempt ${attempt + 1}, retrying in ${delays[attempt]}ms: ${e.message}")
+                providerLogWarn(TAG, "Transient error on attempt ${attempt + 1}, retrying in ${delays[attempt]}ms: ${e.message}")
                 delay(delays[attempt])
                 attempt++
-            } catch (e: HttpException) {
-                if (e.code() !in RETRYABLE_HTTP_CODES || attempt >= delays.size) throw e
-                Log.w(TAG, "HTTP ${e.code()} on attempt ${attempt + 1}, retrying in ${delays[attempt]}ms")
+            } catch (e: ResponseException) {
+                val code = e.response.status.value
+                if (code !in RETRYABLE_HTTP_CODES || attempt >= delays.size) throw e
+                providerLogWarn(TAG, "HTTP $code on attempt ${attempt + 1}, retrying in ${delays[attempt]}ms")
                 delay(delays[attempt])
                 attempt++
             }

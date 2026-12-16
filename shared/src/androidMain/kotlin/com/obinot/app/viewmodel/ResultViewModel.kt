@@ -31,8 +31,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import retrofit2.HttpException
+import com.obinot.app.data.providers.httpErrorBodyOrNull
+import com.obinot.app.data.providers.httpStatusOrNull
 import java.io.File
+import okio.Path.Companion.toOkioPath
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -911,7 +913,7 @@ class ResultViewModel(
 
                 transcript = router.transcribeWithFallback(
                     apiKeys = apiKeys,
-                    audioFile = fileToUpload,
+                    audioFile = fileToUpload.toOkioPath(),
                     preferredProviderId = preferred
                 )
 
@@ -1125,8 +1127,9 @@ class ResultViewModel(
         }
     }
 
-    private fun handleExceptionError(e: Exception): String {
-        if (e is HttpException) {
+    private suspend fun handleExceptionError(e: Exception): String {
+        val status = e.httpStatusOrNull()
+        if (status != null) {
             // Prioridad 1: mensaje del servidor. Suele ser específico (quota
             // de modelo, país bloqueado, key deshabilitada, etc.) y nos da
             // contexto que un código numérico no da. Si el server no manda
@@ -1135,7 +1138,7 @@ class ResultViewModel(
             if (!serverMsg.isNullOrBlank()) {
                 return serverMsg
             }
-            return when (e.code()) {
+            return when (status) {
                 400 -> appContext.getString(R.string.http_400)
                 401 -> appContext.getString(R.string.http_401)
                 402 -> appContext.getString(R.string.http_402)
@@ -1150,7 +1153,7 @@ class ResultViewModel(
                 502 -> appContext.getString(R.string.http_502)
                 503 -> appContext.getString(R.string.http_503)
                 504 -> appContext.getString(R.string.http_504)
-                else -> appContext.getString(R.string.http_generic, e.code())
+                else -> appContext.getString(R.string.http_generic, status)
             }
         }
         return appContext.getString(R.string.processing_failed, e.message ?: "")
@@ -1167,9 +1170,9 @@ class ResultViewModel(
      * (una HTML de error, un stacktrace, etc.). El stream del errorBody se
      * consume una sola vez, así que la llamada se hace desde acá sin riesgo.
      */
-    private fun extractServerErrorMessage(e: HttpException): String? {
+    private suspend fun extractServerErrorMessage(e: Throwable): String? {
         return try {
-            val body = e.response()?.errorBody()?.string() ?: return null
+            val body = e.httpErrorBodyOrNull() ?: return null
             if (body.isBlank()) return null
             val parsed = try {
                 val json = JSONObject(body)

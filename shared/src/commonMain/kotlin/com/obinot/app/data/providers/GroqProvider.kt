@@ -1,15 +1,10 @@
 package com.obinot.app.data.providers
 
-import com.obinot.app.data.RetrofitClient
 import com.obinot.core.data.api.GroqChatRequest
 import com.obinot.core.data.api.GroqMessage
 import com.obinot.core.data.providers.ProviderCapability
 import com.obinot.core.data.providers.ProviderModel
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.File
+import okio.Path
 
 /**
  * Provider de Groq.
@@ -76,35 +71,30 @@ class GroqProvider : AiProvider() {
                 GroqMessage(role = "user", content = userPrompt)
             )
         )
-        val response = RetrofitClient.groqService.generateContent("Bearer $apiKey", request)
+        val response = ProviderHttp.groqChatCompletion(apiKey = apiKey, request = request)
         return response.choices?.firstOrNull()?.message?.content?.trim()
     }
 
     override suspend fun transcribe(
         apiKey: String,
         model: ProviderModel,
-        audioFile: File
+        audioFile: Path
     ): String? {
         // Groq tiene un límite duro de 25 MB. El caller (ViewModel) tiene
         // que comprimir antes. Acá solo chequeamos y fallamos temprano con
         // un mensaje claro, para que el router pueda hacer failover a Gemini.
-        if (audioFile.length() > MAX_AUDIO_BYTES) {
+        val size = fileSizeBytes(audioFile)
+        if (size > MAX_AUDIO_BYTES) {
             throw IllegalArgumentException(
-                "Audio exceeds Groq's 25MB limit (${audioFile.length()} bytes). " +
+                "Audio exceeds Groq's 25MB limit ($size bytes). " +
                 "Caller must compress before calling GroqProvider.transcribe."
             )
         }
 
-        val requestFile = audioFile.asRequestBody("audio/mp4".toMediaTypeOrNull())
-        val body = MultipartBody.Part.createFormData("file", audioFile.name, requestFile)
-        val modelBody = model.id.toRequestBody("text/plain".toMediaTypeOrNull())
-        val formatBody = "json".toRequestBody("text/plain".toMediaTypeOrNull())
-
-        val response = RetrofitClient.groqService.transcribeAudio(
-            authHeader = "Bearer $apiKey",
-            file = body,
-            model = modelBody,
-            responseFormat = formatBody
+        val response = ProviderHttp.groqTranscribe(
+            apiKey = apiKey,
+            model = model.id,
+            audioFile = audioFile
         )
         return response.text?.trim()
     }
