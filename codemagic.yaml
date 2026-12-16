@@ -1,0 +1,94 @@
+# Codemagic CI — iOS unsigned IPA (AltStore/SideStore/sideload).
+# Free personal plan: 250 macOS M2 minutes/month, 1 parallel build, 30-day artifacts.
+# Connect the repo in codemagic.io, choose this file as the configuration, and
+# run the `ios-unsigned` workflow (manually or on push to `dev`).
+
+workflows:
+  ios-unsigned:
+    name: Obinot iOS (unsigned IPA)
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: latest
+      java: 21
+      vars:
+        GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false"
+    cache:
+      cache_paths:
+        - ~/.gradle
+        - ~/.konan
+        - ~/.cargo
+        - rust/obinot-diagrams/target
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: dev
+          include: true
+          source: true
+    scripts:
+      - name: Install tools (xcodegen, gradle if missing)
+        script: |
+          set -e
+          brew install xcodegen
+          command -v gradle >/dev/null 2>&1 || brew install gradle
+          gradle --version | head -5
+
+      - name: Ensure Rust toolchain + iOS arm64 targets
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          cargo --version
+
+      - name: Rust diagram tests
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cd rust/obinot-diagrams
+          cargo test --locked
+
+      - name: Shared iOS unit tests
+        script: |
+          set -e
+          if [ -x "./gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            ./gradlew :shared:iosSimulatorArm64Test --no-daemon
+          else
+            gradle :shared:iosSimulatorArm64Test --no-daemon
+          fi
+
+      - name: Generate Xcode project
+        script: |
+          set -e
+          cd iosApp
+          xcodegen generate
+
+      - name: Build unsigned device app + package IPA
+        script: |
+          set -e
+          xcodebuild \
+            -project iosApp/Obinot.xcodeproj \
+            -scheme Obinot \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath iosApp/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+          APP_PATH="iosApp/build/Build/Products/Release-iphoneos/Obinot.app"
+          test -d "$APP_PATH"
+          rm -rf iosApp/build/ipa
+          mkdir -p iosApp/build/ipa/Payload
+          cp -R "$APP_PATH" iosApp/build/ipa/Payload/
+          cd iosApp/build/ipa
+          zip -qry ../Obinot-unsigned.ipa Payload
+          ls -lh ../Obinot-unsigned.ipa
+    artifacts:
+      - iosApp/build/Obinot-unsigned.ipa

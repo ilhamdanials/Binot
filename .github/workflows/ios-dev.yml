@@ -40,7 +40,8 @@ jobs:
       - name: Set up Rust (iOS targets)
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+          # arm64 only: Compose Multiplatform 1.13 has no iosX64 artifacts.
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
@@ -90,3 +91,38 @@ jobs:
           name: obinot-ios-simulator-${{ matrix.os }}
           path: iosApp/build/Build/Products/Debug-iphonesimulator/Obinot.app
           retention-days: 7
+
+      # Unsigned device build: installable with AltStore/SideStore/anything that
+      # sideloads (the user re-signs locally with their own free Apple ID).
+      - name: Build unsigned device app
+        run: |
+          xcodebuild \
+            -project iosApp/Obinot.xcodeproj \
+            -scheme Obinot \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath iosApp/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="iosApp/build/Build/Products/Release-iphoneos/Obinot.app"
+          test -d "$APP_PATH"
+          rm -rf iosApp/build/ipa
+          mkdir -p iosApp/build/ipa/Payload
+          cp -R "$APP_PATH" iosApp/build/ipa/Payload/
+          cd iosApp/build/ipa
+          zip -qry "../Obinot-unsigned.ipa" Payload
+          ls -lh ../Obinot-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: obinot-unsigned-ipa-${{ matrix.os }}
+          path: iosApp/build/Obinot-unsigned.ipa
+          retention-days: 30

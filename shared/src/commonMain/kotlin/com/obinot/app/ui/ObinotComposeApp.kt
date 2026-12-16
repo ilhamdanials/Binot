@@ -8,21 +8,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.obinot.core.sharedCoreVersion
 
 /**
  * Root Compose Multiplatform entry point shared by every platform.
  *
- * Placeholder for phase 5c-1 (verifies that Compose Multiplatform builds and
- * runs on iOS). The core screens (note list + editor/viewer) move here in the
- * next step of Phase 5c; Android keeps its own MainActivity/UI meanwhile.
+ * Placeholder for phase 5c-2 while the core screens (History/Result) move to
+ * commonMain. Android keeps its own MainActivity/UI meanwhile; SwiftUI hosts
+ * the rest of the iOS UI natively (5c-3).
  */
 @Composable
 fun ObinotComposeApp() {
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Obinot — shared core ${sharedCoreVersion()}")
+                Text("Obinot")
             }
         }
     }

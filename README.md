@@ -122,11 +122,13 @@ The Kotlin codebase is a Kotlin Multiplatform project (`:shared`) plus a thin An
 | `app/` | Android application shell only: `AndroidManifest.xml`, signing config, `cargoNdkBuild` (compiles `rust/obinot-diagrams` into `build/generated/jniLibs`) and the dependency on `:shared`. |
 | `shared/src/commonMain/` | Platform-independent Kotlin: AI providers (`ProviderRouter`, Gemini/Groq over Ktor), repositories (Room KMP + DataStore KMP), all four ViewModels (`History`, `Record`, `Result`, `Settings`), shared core (`TextChunker`, `AudioMarkers`, `ColorSpans`, `AudioCompressor` math) and the `com.obinot.app.platform` `expect` declarations. |
 | `shared/src/androidMain/` | Jetpack Compose UI (`ui/`), `MainActivity`, `BinotApplication`, `actual` implementations of the platform layer (`Context`/`Uri` typealiases, strings, audio, files, backup ZIP, APK update), Android audio recorder/service, crash handler, diagram renderer (JNA/UniFFI) and app resources. |
-| `shared/src/iosMain/` | `actual` stubs for the platform layer. The iOS app is not functional yet; only the Android target is built and tested. |
+| `shared/src/iosMain/` | `actual` implementations for iOS: Room KMP (`BundledSQLiteDriver`) + migrations, DataStore settings, `PlatformLock` (`NSRecursiveLock`), Coil 3 `ImageLoader` (Ktor Darwin + User-Agent), `IosAppContainer` and `MainViewController` (`ComposeUIViewController { ObinotComposeApp() }`). Platform stubs still pending full iOS implementation stay in `platform/Platform.ios.kt`. |
+| `shared/src/iosSimulatorArm64Test/` | iOS simulator tests: Room + FTS4 search, `BackupCodec` round-trips, BM25 ranking and `AudioCompressor` math. Run with `./gradlew :shared:iosSimulatorArm64Test`. |
+| `iosApp/` | SwiftUI iOS host: embeds the shared Compose entry via `UIViewControllerRepresentable` and hosts native screens (`SettingsView`, `OnboardingView`, `RecordingSheet` with AVAudioRecorder). Project generated with XcodeGen from `iosApp/project.yml`. |
 | `shared/src/androidHostTest/` | Robolectric/JUnit host tests. |
 | `rust/obinot-diagrams/` | Rust Mermaid-to-SVG core (UniFFI) used by the diagram renderer. |
 
-Only `assembleRelease`/`assembleDebug` on the Android target is supported today.
+Android builds with `assembleRelease`/`assembleDebug`; iOS builds and tests run in CI on Apple Silicon macOS runners via `.github/workflows/ios-dev.yml` (only `iosArm64` and `iosSimulatorArm64` targets exist — Compose Multiplatform 1.13 has no `iosX64` artifacts).
 
 ## Privacy
 

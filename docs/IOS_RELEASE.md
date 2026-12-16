@@ -2,12 +2,19 @@
 
 ## Build de simulador (gratis, sin cuenta Apple)
 
-El workflow `.github/workflows/ios-dev.yml` corre en un runner `macos-15`:
+El workflow `.github/workflows/ios-dev.yml` corre en un matrix de runners **Apple Silicon**
+(`macos-latest`, `macos-15`, `macos-26`, `xcode-27`; `fail-fast: false`) y:
 
+- Ejecuta los tests KMP de iOS (`:shared:iosSimulatorArm64Test`: Room/FTS4, BackupCodec, ranking…).
 - Compila y testea el crate Rust (`rust/obinot-diagrams`).
 - Genera el proyecto Xcode con XcodeGen (`iosApp/project.yml`).
 - Compila `Obinot.app` para simulador con `CODE_SIGNING_ALLOWED=NO`.
 - Sube el `.app` como artifact durante 7 días.
+
+> Nota: los runners Intel (`macos-15-intel`/`macos-26-intel`) están excluidos a propósito:
+> Compose Multiplatform 1.13 ya no publica artefactos `iosX64` y un host x64 no puede
+> ejecutar `iosSimulatorArm64Test`. El módulo `:shared` solo define `iosArm64` e
+> `iosSimulatorArm64`.
 
 Los runners macOS de GitHub Actions son gratuitos en repos públicos. En repos privados consumen cuota de minutos (macOS tiene multiplicador).
 
@@ -15,6 +22,22 @@ Para probar en un iPhone real hace falta firma. Sin Apple Developer Program solo
 compilar localmente desde Xcode con un Apple ID gratuito y correr en **tu propio** dispositivo
 (perfil de 7 días). Para compartir con testers por TestFlight o Ad Hoc se necesita
 **Apple Developer Program** (normalmente ~99 USD/año).
+
+## IPA sin firmar (AltStore / SideStore / sideload, gratis)
+
+`ios-dev.yml` también compila la app para dispositivo en `Release` con la firma desactivada
+(`CODE_SIGNING_ALLOWED=NO`), empaqueta `Payload/Obinot.app` en un `.ipa` y lo sube como
+artifact **`obinot-unsigned-ipa-<os>`** (retención 30 días). Para instalarlo:
+
+1. Descargar `Obinot-unsigned.ipa` del run en GitHub Actions.
+2. Instalarlo con AltStore/SideStore (re-firma con tu Apple ID gratuito), Sideloadly o
+   cualquier herramienta de sideload. En iOS 17+ desde Mac/iOS también sirve `ideviceinstaller`
+   tras re-firmar; sin firma no arranca en un dispositivo real.
+3. Renovar la firma cada 7 días (límite de Apple ID gratuito) salvo que uses SideStore con
+   un servidor de re-firma.
+
+Se genera una copia por cada pata del matrix (`macos-latest`, `macos-15`, `macos-26`,
+`xcode-27`): usa la que termine primero.
 
 ## Release firmada y TestFlight
 
@@ -51,9 +74,17 @@ Con eso, un push de tag `vX.Y.Z` archiva, firma y sube el build a App Store Conn
 
 ## Estado actual de la app iOS
 
-`iosApp/` es un shell SwiftUI mínimo que enlaza el framework `Shared` (KMP) y verifica el
-pipeline Gradle/KMP -> Xcode -> simulador. iOS está en pausa por ahora: los workflows
-`ios-dev.yml` e `ios-release.yml` quedan manuales/gated. El render nativo de diagramas en iOS
-usará los bindings Swift de UniFFI en una fase posterior. La migración de las pantallas
-Compose Multiplatform y de los servicios de plataforma (audio, archivos, share, RaTeX-CMP)
-también queda pendiente.
+Arquitectura híbrida (fase 5c-5d en curso):
+
+- `:shared` (KMP) contiene lógica de negocio, repositorios (Room KMP + DataStore), ViewModels,
+  `BackupCodec` (kmp-zip), Coil 3, Haze y el entry Compose Multiplatform (`ObinotComposeApp`).
+- `iosApp/` aloja la app SwiftUI: `MainViewControllerKt.MainViewController()` embebe Compose
+  para las pantallas núcleo; el resto (Settings, Onboarding, hoja de grabación nativa con
+  AVAudioRecorder, pickers/share) es SwiftUI nativo.
+- La hoja de grabación (`RecordingSheet.swift`) graba AAC/M4A a temp y entrega la URL al
+  host para que la capa compartida transcriba.
+- El render nativo de diagramas en iOS usará los bindings Swift de UniFFI en una fase
+  posterior; los bloques LaTeX se muestran con `WKWebView` + KaTeX local.
+
+El pipeline Gradle/KMP -> Xcode -> simulador está cubierto por `ios-dev.yml` (arm64) y el
+archivado firmado + TestFlight por `ios-release.yml` (tags `v*.*.*`, condicionado a secrets).
