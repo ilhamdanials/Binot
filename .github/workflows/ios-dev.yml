@@ -28,9 +28,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # All live standard GitHub-hosted macOS labels (macOS 14 was retired 2026-11-02).
+        # All live standard Apple Silicon macOS labels (macOS 14 was retired 2026-11-02).
+        # Intel labels are intentionally excluded: Compose Multiplatform 1.13 has no
+        # iosX64 artifacts and x64 hosts cannot run iosSimulatorArm64Test.
         # Legs run in parallel: whichever runner is available first starts building.
-        os: [macos-latest, macos-15, macos-26, xcode-27, macos-15-intel, macos-26-intel]
+        os: [macos-latest, macos-15, macos-26, xcode-27]
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
