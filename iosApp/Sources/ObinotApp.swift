@@ -34,7 +34,7 @@ struct ContentView: View {
 /// Hybrid shell (5c-4): the Compose entry hosts the core screens while SwiftUI
 /// hosts the native ones (recording sheet, settings).
 struct RootView: View {
-    @State private var settings = SettingsModel()
+    @StateObject private var settingsBridge = SettingsBridge()
 
     var body: some View {
         TabView {
@@ -47,17 +47,14 @@ struct RootView: View {
 
             NavigationStack {
                 SettingsView(
-                    model: $settings,
-                    apiKeyConfigured: !settings.apiKey.isEmpty,
-                    appVersion: RootView.appVersion,
-                    onChange: { _ in },
-                    onSaveApiKey: { settings.apiKey = $0 },
-                    onExportAll: {},
-                    onImportBackup: {},
-                    onDeleteAllNotes: {}
+                    bridge: settingsBridge,
+                    appVersion: RootView.appVersion
                 )
             }
             .tabItem { Label("Ajustes", systemImage: "gearshape.fill") }
+        }
+        .task {
+            if !settingsBridge.isLoaded { await settingsBridge.load() }
         }
     }
 

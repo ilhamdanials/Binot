@@ -4,41 +4,62 @@ import Shared
 /// Thin Swift wrapper around the shared Kotlin `IosAppBridge` (5c-3).
 /// SKIE exposes the Kotlin `suspend fun`s as Swift `async` functions, so this
 /// class can load/save the real persisted settings (DataStore) with `await`.
+///
+/// Note: SKIE boxes primitive return values of `async` functions in
+/// `KotlinInt` / `KotlinBoolean` (both `NSNumber` subclasses), hence the
+/// `Int(truncating:)` and `.boolValue` conversions when reading.
 @MainActor
 final class SettingsBridge: ObservableObject {
     @Published var geminiKey: String = ""
     @Published var groqKey: String = ""
     @Published var aiProvider: Int = 0
-    @Published var aiLanguage: String = "system"
+    @Published var aiLanguage: String = "System"
     @Published var blurEnabled: Bool = true
     @Published var colorStyle: Int = 7
     @Published var themeMode: Int = 0
     @Published var userName: String = ""
     @Published var appLanguage: String = "device"
 
+    /// True once `load()` finished, so `.onChange` handlers don't write the
+    /// defaults back to DataStore while the persisted values are being read.
+    @Published private(set) var isLoaded = false
+
+    var hasGeminiKey: Bool {
+        !geminiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var hasGroqKey: Bool {
+        !groqKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// Loads the persisted settings from the shared layer (call from `.task {}`).
     func load() async {
         do {
             geminiKey = try await IosAppBridge.shared.readGeminiKey()
             groqKey = try await IosAppBridge.shared.readGroqKey()
-            aiProvider = Int(try await IosAppBridge.shared.readAiProvider())
+            aiProvider = Int(truncating: try await IosAppBridge.shared.readAiProvider())
             aiLanguage = try await IosAppBridge.shared.readAiLanguage()
-            blurEnabled = try await IosAppBridge.shared.readBlurEnabled()
-            colorStyle = Int(try await IosAppBridge.shared.readColorStyle())
-            themeMode = Int(try await IosAppBridge.shared.readThemeMode())
+            blurEnabled = try await IosAppBridge.shared.readBlurEnabled().boolValue
+            colorStyle = Int(truncating: try await IosAppBridge.shared.readColorStyle())
+            themeMode = Int(truncating: try await IosAppBridge.shared.readThemeMode())
             userName = try await IosAppBridge.shared.readUserName()
             appLanguage = try await IosAppBridge.shared.readAppLanguage()
         } catch {
             // Keep defaults; settings remain usable for the session.
         }
+        isLoaded = true
     }
 
     func saveGeminiKey(_ key: String) async {
-        try? await IosAppBridge.shared.saveGeminiKey(key: key)
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        geminiKey = trimmed
+        try? await IosAppBridge.shared.saveGeminiKey(key: trimmed)
     }
 
     func saveGroqKey(_ key: String) async {
-        try? await IosAppBridge.shared.saveGroqKey(key: key)
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        groqKey = trimmed
+        try? await IosAppBridge.shared.saveGroqKey(key: trimmed)
     }
 
     func saveAiProvider(_ provider: Int) async {
@@ -67,5 +88,9 @@ final class SettingsBridge: ObservableObject {
 
     func saveAppLanguage(_ lang: String) async {
         try? await IosAppBridge.shared.saveAppLanguage(lang: lang)
+    }
+
+    func deleteAllNotes() async {
+        try? await IosAppBridge.shared.deleteAllNotes()
     }
 }

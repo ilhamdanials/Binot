@@ -38,4 +38,7 @@ object IosAppBridge {
     suspend fun saveThemeMode(mode: Int) = settings.saveThemeMode(mode)
     suspend fun saveUserName(name: String) = settings.saveUserName(name)
     suspend fun saveAppLanguage(lang: String) = settings.saveAppLanguage(lang)
+
+    /** Empties the notes table (Settings → "Borrar todas las notas"). */
+    suspend fun deleteAllNotes() = container.noteRepository.deleteAllNotes()
 }
