@@ -1,18 +1,25 @@
-# Codemagic CI — iOS unsigned IPA (AltStore/SideStore/sideload).
-# Free personal plan: 250 macOS M2 minutes/month, 1 parallel build, 30-day artifacts.
+# Codemagic CI — iOS unsigned IPA (AltStore/SideStore/sideload) + simulator .app
+# for Codemagic App Preview (Quick Launch in the browser).
+#
+# Machines: `mac_mini_m4` is pay-as-you-go only ($0.114/min, no free minutes);
+# `mac_mini_m2` is the one covered by the 250 free minutes/month on personal
+# accounts. Switch the line below to `mac_mini_m2` if you want to use free min.
+# App Preview itself is a Teams feature (100 free trial min on Pay as you go,
+# then $0.095/min); the Quick Launch button only appears for a simulator .app.
+#
 # Connect the repo in codemagic.io, choose this file as the configuration, and
 # run the `ios-unsigned` workflow (manually or on push to `dev`).
 
 workflows:
   ios-unsigned:
     name: Obinot iOS (unsigned IPA)
-    instance_type: mac_mini_m2
+    instance_type: mac_mini_m4
     max_build_duration: 90
     environment:
       xcode: latest
       java: 21
       vars:
-        GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false"
+        GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true -Dorg.gradle.parallel=true"
     cache:
       cache_paths:
         - ~/.gradle
@@ -31,7 +38,8 @@ workflows:
       - name: Install tools (xcodegen + pinned Gradle 9.7.1)
         script: |
           set -e
-          brew install xcodegen
+          # Skip Homebrew when the tool already ships with the image (saves ~1 min).
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
           # AGP 9.5 requires Gradle >= 9.6.0; the Codemagic image ships 8.14.1 and
           # the repo has no gradle-wrapper.jar, so install Gradle 9.7.1 pinned
           # (same version as the GitHub workflows) and export it for later steps.
@@ -73,6 +81,8 @@ workflows:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            DEBUG_INFORMATION_FORMAT=dwarf \
             build
           APP_PATH="iosApp/build/Build/Products/Release-iphoneos/Obinot.app"
           test -d "$APP_PATH"
@@ -82,5 +92,130 @@ workflows:
           cd iosApp/build/ipa
           zip -qry ../Obinot-unsigned.ipa Payload
           ls -lh ../Obinot-unsigned.ipa
+
+      # App Preview needs a simulator .app artifact to show the "Quick Launch"
+      # button (in-browser iOS Simulator, Teams/pay-as-you-go accounts only).
+      - name: Build simulator app (App Preview)
+        script: |
+          set -e
+          xcodebuild \
+            -project iosApp/Obinot.xcodeproj \
+            -scheme Obinot \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath iosApp/build \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build
     artifacts:
       - iosApp/build/Obinot-unsigned.ipa
+      - iosApp/build/Build/Products/Debug-iphonesimulator/Obinot.app
+
+  android-apk:
+    name: Obinot Android (APK)
+    # During the 14-day trial we run this on the M4 to compare speed. For real
+    # use Android does not need macOS: switch to `linux_x2` ($0.045/min; free
+    # Linux minutes for personal accounts arrive early 2027 per Codemagic).
+    instance_type: mac_mini_m4
+    max_build_duration: 60
+    environment:
+      java: 21
+      vars:
+        GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true -Dorg.gradle.parallel=true"
+    cache:
+      cache_paths:
+        - ~/.gradle
+        - ~/.cargo
+        - ~/gradle-9.7.1
+        - rust/obinot-diagrams/target
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: dev
+          include: true
+          source: true
+    scripts:
+      - name: Install tools (pinned Gradle 9.7.1)
+        script: |
+          set -e
+          GRADLE_VERSION=9.7.1
+          if [ ! -x "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" ]; then
+            curl -sSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+            unzip -q /tmp/gradle.zip -d "$HOME"
+          fi
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "PATH=$HOME/gradle-${GRADLE_VERSION}/bin:$PATH" >> "$CM_ENV"
+          fi
+          if [ -w /usr/local/bin ]; then
+            ln -sf "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle || true
+          fi
+          "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" --version | head -6
+
+      - name: Ensure Rust + Android targets + cargo-ndk
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          if ! command -v cargo-ndk >/dev/null 2>&1; then
+            cargo install cargo-ndk --version 4.1.2
+          fi
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
+          fi
+          cargo --version
+          cargo ndk --version
+
+      - name: Configure Android SDK/NDK + keystores
+        script: |
+          set -e
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -n "$SDK" ]; then
+            echo "sdk.dir=$SDK" > local.properties
+            if [ -d "$SDK/ndk" ]; then
+              NDK=$(ls -d "$SDK/ndk"/* | sort -V | tail -n1)
+              if [ -n "${CM_ENV:-}" ]; then
+                echo "ANDROID_NDK_HOME=$NDK" >> "$CM_ENV"
+                echo "ANDROID_NDK_ROOT=$NDK" >> "$CM_ENV"
+              fi
+              echo "Using NDK: $NDK"
+            fi
+          else
+            echo "WARNING: ANDROID_SDK_ROOT/ANDROID_HOME not set on this image"
+          fi
+          # Always create the debug keystore: app/build.gradle.kts' debugConfig
+          # expects ${rootDir}/debug.keystore.
+          keytool -genkeypair -alias androiddebugkey -keyalg RSA -keysize 2048 \
+            -validity 10000 -storepass android -keypass android \
+            -keystore debug.keystore -dname "CN=Android Debug,O=Android,C=US"
+          # Optional release signing: add secure env vars KEYSTORE_BASE64,
+          # STORE_PASSWORD and KEY_PASSWORD in Codemagic. Without them the
+          # workflow builds assembleDebug instead (still a valid .apk).
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > my-upload-key.jks
+            if [ -n "${CM_ENV:-}" ]; then
+              echo "KEYSTORE_PATH=$CM_BUILD_DIR/my-upload-key.jks" >> "$CM_ENV"
+            fi
+            echo "Release keystore decoded"
+          fi
+
+      - name: Build APK
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if [ -f my-upload-key.jks ]; then
+            gradle assembleRelease --no-daemon --build-cache --configuration-cache --parallel -Dorg.gradle.jvmargs="-Xmx4g -XX:+UseParallelGC"
+          else
+            gradle assembleDebug --no-daemon --build-cache --configuration-cache --parallel -Dorg.gradle.jvmargs="-Xmx4g -XX:+UseParallelGC"
+          fi
+          APK=$(find app/build/outputs/apk -name "*.apk" | head -n1)
+          test -n "$APK"
+          cp "$APK" app/build/Obinot.apk
+          ls -lh app/build/Obinot.apk
+    artifacts:
+      - app/build/Obinot.apk

@@ -52,14 +52,13 @@ import com.obinot.core.DiagramColors
 import com.obinot.core.DiagramRenderer
 import com.obinot.core.DiagramResult
 import java.util.Locale
-import okio.ByteString
-import okio.ByteString.Companion.encodeUtf8
 
 /** Altura fija de la vista previa: evita saltos de layout mientras Coil decodifica. */
 private val DIAGRAM_PREVIEW_HEIGHT = 220.dp
 
-// Coil 3 consumes okio ByteString cross-platform (JVM-only ByteBuffer isn't portable).
-private fun svgByteBuffer(svg: String): ByteString = svg.encodeUtf8()
+// Coil 3's SvgDecoder accepts a ByteArray model directly (works cross-platform,
+// unlike the old JVM-only ByteBuffer and unlike ByteString which isn't mapped).
+private fun svgByteBuffer(svg: String): ByteArray = svg.toByteArray(Charsets.UTF_8)
 
 /**
  * Native Mermaid diagram: Rust (`mermaid-svg` via UniFFI) renders the SVG,
