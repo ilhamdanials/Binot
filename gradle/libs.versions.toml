@@ -34,7 +34,8 @@ skie = "0.10.16"
 kmpZip = "2.1.0"
 composeMultiplatform = "1.13.0"
 haze = "2.2.0"
-coil3 = "3.7.0"
+# 3.7.0 ships klibs built with Kotlin 2.5 (ABI 2.5.0) which Kotlin 2.4.21 cannot read; 3.6.3 is built with 2.4.x.
+coil3 = "3.6.3"
 filekit = "0.17.1"
 
 [libraries]

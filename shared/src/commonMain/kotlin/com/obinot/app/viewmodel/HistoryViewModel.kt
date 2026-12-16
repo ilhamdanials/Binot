@@ -28,6 +28,7 @@ import com.obinot.app.data.platformNowMillis
 import com.obinot.app.platform.PlatformContext
 import com.obinot.app.platform.PlatformUri
 import com.obinot.app.platform.copyUriToCacheFile
+import com.obinot.app.platform.ioDispatcher
 
 class HistoryViewModel(
     private val repository: NoteRepository,
@@ -143,7 +144,7 @@ class HistoryViewModel(
         )
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             uniqueLabels.collect { labels ->
                 if (labels.isNotEmpty()) {
                     try {
@@ -161,7 +162,7 @@ class HistoryViewModel(
     // ============================================================
 
     fun setLabelColor(label: String, colorHex: String) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             labelRepository.updateColor(label.trim(), colorHex)
         }
     }
@@ -217,7 +218,7 @@ class HistoryViewModel(
         val cleanLabel = label.replace("|", "").trim()
         if (cleanLabel.isBlank()) return
 
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             val sysNote = repository.getSystemNoteSync()
 
             if (sysNote != null) {
@@ -248,7 +249,7 @@ class HistoryViewModel(
         val cleanNew = newLabel.replace("|", "").trim()
         if (cleanOld.isBlank() || cleanNew.isBlank() || cleanOld == cleanNew) return
 
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             val candidateNotes = repository.getNotesWithLabelSync(cleanOld)
 
             candidateNotes.forEach { note ->
@@ -292,7 +293,7 @@ class HistoryViewModel(
         val cleanLabel = label.trim()
         if (cleanLabel.isBlank()) return
 
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             val candidateNotes = repository.getNotesWithLabelSync(cleanLabel)
 
             candidateNotes.forEach { note ->
@@ -336,7 +337,7 @@ class HistoryViewModel(
 
     fun checkForAppUpdate(currentVersion: String) {
         if (_latestRelease.value != null) return
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             try {
                 val release = ProviderHttp.githubLatestRelease()
                 if (isVersionGreater(release.tag_name, currentVersion)) {
@@ -439,7 +440,7 @@ class HistoryViewModel(
     }
 
     fun importAudio(context: PlatformContext, uri: PlatformUri, onResult: (Int) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             try {
                 val fileName = "Binot_Import_${platformNowMillis()}.mp3"
                 val path = copyUriToCacheFile(context, uri, fileName)

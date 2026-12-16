@@ -4,6 +4,7 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.darwin.Darwin
 import platform.Foundation.NSDate
 import platform.Foundation.NSRecursiveLock
+import platform.Foundation.timeIntervalSince1970
 
 internal actual fun platformHttpClientEngine(): HttpClientEngine = Darwin.create()
 

@@ -9,6 +9,7 @@ import com.obinot.app.data.SettingsRepository
 import com.obinot.app.data.createIosSettingsDataStore
 import kotlinx.coroutines.Dispatchers
 import platform.Foundation.NSHomeDirectory
+import com.obinot.app.platform.ioDispatcher
 
 /**
  * iOS counterpart of `AppContainer` (androidMain). Shares the same Room
@@ -30,7 +31,7 @@ internal fun createIosDatabase(): AppDatabase {
     val dbPath = "${NSHomeDirectory()}/Documents/binot_db"
     return Room.databaseBuilder<AppDatabase>(name = dbPath)
         .setDriver(BundledSQLiteDriver())
-        .setQueryCoroutineContext(Dispatchers.IO)
+        .setQueryCoroutineContext(ioDispatcher)
         .addMigrations(
             AppDatabase.MIGRATION_3_4,
             AppDatabase.MIGRATION_4_5,

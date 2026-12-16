@@ -259,7 +259,7 @@ object NoteImagesRepository {
                 if (keyword.isNotBlank() && haystack.contains(keyword)) {
                     score *= 1.6
                 }
-                images.putIfAbsent(image.id, image)
+                if (!images.containsKey(image.id)) images[image.id] = image
                 scores[image.id] = (scores[image.id] ?: 0.0) + score
             }
         }
@@ -414,7 +414,7 @@ object NoteImagesRepository {
                 val count = (occurrences[key] ?: 0) + 1
                 if (count > maxOccurrences) continue
                 occurrences[key] = count
-                originals.putIfAbsent(key, raw)
+                if (!originals.containsKey(key)) originals[key] = raw
                 if (!scores.containsKey(key)) firstSeen[key] = order++
                 scores[key] = (scores[key] ?: 0.0) + weight
             }

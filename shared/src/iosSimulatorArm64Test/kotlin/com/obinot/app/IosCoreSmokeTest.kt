@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.obinot.app.platform.ioDispatcher
 
 /**
  * Smoke tests for the shared core on the iOS simulator: pure common logic,
@@ -44,7 +45,7 @@ class IosCoreSmokeTest {
     fun roomInMemoryWithFts4Works() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder<AppDatabase>()
             .setDriver(BundledSQLiteDriver())
-            .setQueryCoroutineContext(Dispatchers.IO)
+            .setQueryCoroutineContext(ioDispatcher)
             .build()
         try {
             val dao = db.noteDao()

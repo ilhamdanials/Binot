@@ -19,6 +19,7 @@ import okio.BufferedSource
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.buffer
+import okio.use
 
 internal const val BACKUP_APP_VERSION = "2.0.0"
 

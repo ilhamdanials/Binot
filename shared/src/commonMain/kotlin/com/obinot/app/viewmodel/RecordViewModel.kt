@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.obinot.app.platform.ioDispatcher
 
 class RecordViewModel(
     private val audioRecorderManager: AudioRecorder,
@@ -207,7 +208,7 @@ class RecordViewModel(
             audioPath = path
         )
 
-        val id = withContext(Dispatchers.IO) { repository.insert(note).toInt() }
+        val id = withContext(ioDispatcher) { repository.insert(note).toInt() }
 
         // El título se genera con IA solo si es modo Fast (en Accurate el
         // texto aún no existe hasta que se transcriba). El router se encarga
@@ -232,7 +233,7 @@ class RecordViewModel(
      * caso mostrando "Empty Note" o similar.
      */
     private fun generateTitleForNote(noteId: Int, text: String, provider: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             try {
                 val apiKeys = buildApiKeysMap(provider)
                 if (apiKeys.isEmpty()) return@launch
