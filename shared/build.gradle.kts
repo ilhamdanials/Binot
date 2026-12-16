@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.android.kotlin.multiplatform.library)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.google.devtools.ksp)
     alias(libs.plugins.skie)
 }
@@ -41,11 +42,30 @@ kotlin {
         iosTarget.binaries.framework {
             baseName = "Shared"
             isStatic = true
+            // Required by Skiko (Compose Multiplatform) when linking the static framework.
+            linkerOpts.addAll(
+                listOf(
+                    "-framework", "Metal",
+                    "-framework", "CoreText",
+                    "-framework", "CoreGraphics"
+                )
+            )
         }
     }
 
     sourceSets {
         commonMain.dependencies {
+            implementation(compose.runtime)
+            implementation(compose.foundation)
+            implementation(compose.material3)
+            implementation(compose.ui)
+            implementation(compose.components.resources)
+            implementation(libs.haze)
+            implementation(libs.haze.blur)
+            implementation(libs.coil3.compose)
+            implementation(libs.coil3.svg)
+            implementation(libs.coil3.network.ktor3)
+            implementation(libs.filekit.dialogs.compose)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)
@@ -98,6 +118,11 @@ kotlin {
             implementation(kotlin("test"))
         }
     }
+}
+
+compose.resources {
+    // Generated `Res` class for shared Compose Multiplatform resources (strings, icons…).
+    packageOfResClass = "com.obinot.app.resources"
 }
 
 dependencies {

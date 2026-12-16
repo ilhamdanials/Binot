@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Shared
 
 @main
@@ -10,20 +11,17 @@ struct ObinotApp: App {
     }
 }
 
+struct ComposeView: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController {
+        MainViewControllerKt.MainViewController()
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+}
+
 struct ContentView: View {
     var body: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "waveform")
-                .font(.system(size: 56, weight: .bold))
-                .foregroundStyle(.primary)
-            Text("Obinot")
-                .font(.largeTitle.bold())
-            Text("Shared core connected")
-                .font(.headline)
-            Text(SharedCoreKt.sharedCoreVersion())
-                .font(.footnote.monospaced())
-                .foregroundStyle(.secondary)
-        }
-        .padding(32)
+        ComposeView()
+            .ignoresSafeArea(.all)
     }
 }

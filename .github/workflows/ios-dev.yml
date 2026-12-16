@@ -23,8 +23,13 @@ concurrency:
 
 jobs:
   build:
-    name: Build iOS Simulator app
-    runs-on: macos-15
+    name: Build iOS Simulator app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Two labels in parallel: whichever hosted runner becomes available first.
+        os: [macos-15, macos-14]
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
@@ -79,6 +84,6 @@ jobs:
       - name: Upload simulator app
         uses: actions/upload-artifact@v7
         with:
-          name: obinot-ios-simulator
+          name: obinot-ios-simulator-${{ matrix.os }}
           path: iosApp/build/Build/Products/Debug-iphonesimulator/Obinot.app
           retention-days: 7
