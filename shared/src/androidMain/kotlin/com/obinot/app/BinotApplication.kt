@@ -10,6 +10,7 @@ import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteImagesRepository
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
+import com.obinot.app.data.dataStore
 import com.obinot.app.utils.AudioRecorderManager
 import com.obinot.app.utils.CrashHandler
 import kotlinx.coroutines.CoroutineScope
@@ -89,7 +90,7 @@ class AppContainer(private val application: Application) {
     }
 
     val settingsRepository: SettingsRepository by lazy {
-        SettingsRepository(application)
+        SettingsRepository(application.dataStore)
     }
 
     val audioRecorderManager: AudioRecorderManager by lazy {

@@ -1,15 +1,11 @@
 package com.obinot.app.data
 
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
-import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
-
-class SettingsRepository(private val context: Context) {
+class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     companion object {
         val USER_NAME_KEY = stringPreferencesKey("user_name")
@@ -112,7 +108,7 @@ class SettingsRepository(private val context: Context) {
          */
         fun resolveAiLanguage(stored: String): String {
             if (stored != AI_LANGUAGE_SYSTEM) return stored
-            val iso = java.util.Locale.getDefault().language.lowercase()
+            val iso = platformDefaultLanguage().lowercase()
             return ISO_TO_AI_LANGUAGE[iso] ?: "English"
         }
 
@@ -150,13 +146,13 @@ class SettingsRepository(private val context: Context) {
      * Lista completa de API keys de Gemini. Retrocompat: si la lista nueva
      * no existe pero la key singular vieja sí, la devuelve como lista de 1.
      */
-    val geminiApiKeysFlow: Flow<List<String>> = context.dataStore.data.map { prefs ->
+    val geminiApiKeysFlow: Flow<List<String>> = dataStore.data.map { prefs ->
         val fromList = splitKeys(prefs[GEMINI_API_KEYS])
         if (fromList.isNotEmpty()) fromList
         else prefs[API_KEY]?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList()
     }
 
-    val groqApiKeysFlow: Flow<List<String>> = context.dataStore.data.map { prefs ->
+    val groqApiKeysFlow: Flow<List<String>> = dataStore.data.map { prefs ->
         val fromList = splitKeys(prefs[GROQ_API_KEYS])
         if (fromList.isNotEmpty()) fromList
         else prefs[GROQ_API_KEY]?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList()
@@ -171,36 +167,36 @@ class SettingsRepository(private val context: Context) {
     // Otros flows
     // ============================================================
 
-    val userNameFlow: Flow<String> = context.dataStore.data.map { it[USER_NAME_KEY] ?: "" }
-    val themeModeFlow: Flow<Int> = context.dataStore.data.map { it[THEME_MODE_KEY] ?: 0 }
-    val recordModeFlow: Flow<Int> = context.dataStore.data.map { it[RECORD_MODE_KEY] ?: 0 }
+    val userNameFlow: Flow<String> = dataStore.data.map { it[USER_NAME_KEY] ?: "" }
+    val themeModeFlow: Flow<Int> = dataStore.data.map { it[THEME_MODE_KEY] ?: 0 }
+    val recordModeFlow: Flow<Int> = dataStore.data.map { it[RECORD_MODE_KEY] ?: 0 }
     // 0 = Gemini, 1 = Groq, 2 = Dynamic. Migración: el viejo 2 (NVIDIA) y el
     // viejo 3 (Dynamic) pasan a 2.
-    val aiProviderFlow: Flow<Int> = context.dataStore.data.map {
+    val aiProviderFlow: Flow<Int> = dataStore.data.map {
         when (val p = it[AI_PROVIDER_KEY] ?: 0) { 2, 3 -> 2; else -> p.coerceIn(0, 2) }
     }
-    val backgroundRecordingFlow: Flow<Boolean> = context.dataStore.data.map { it[BACKGROUND_RECORDING_KEY] ?: false }
-    val liveTranscriptFlow: Flow<Boolean> = context.dataStore.data.map { it[LIVE_TRANSCRIPT_KEY] ?: false }
+    val backgroundRecordingFlow: Flow<Boolean> = dataStore.data.map { it[BACKGROUND_RECORDING_KEY] ?: false }
+    val liveTranscriptFlow: Flow<Boolean> = dataStore.data.map { it[LIVE_TRANSCRIPT_KEY] ?: false }
 
-    val aiLanguageFlow: Flow<String> = context.dataStore.data.map { it[AI_LANGUAGE_KEY] ?: AI_LANGUAGE_SYSTEM }
-    val aiTaskFlow: Flow<Int> = context.dataStore.data.map { it[AI_TASK_KEY] ?: 0 }
-    val aiFormatFlow: Flow<Int> = context.dataStore.data.map { it[AI_FORMAT_KEY] ?: 0 }
+    val aiLanguageFlow: Flow<String> = dataStore.data.map { it[AI_LANGUAGE_KEY] ?: AI_LANGUAGE_SYSTEM }
+    val aiTaskFlow: Flow<Int> = dataStore.data.map { it[AI_TASK_KEY] ?: 0 }
+    val aiFormatFlow: Flow<Int> = dataStore.data.map { it[AI_FORMAT_KEY] ?: 0 }
 
-    val autoCompressionModeFlow: Flow<Int> = context.dataStore.data.map { it[AUTO_COMPRESSION_MODE_KEY] ?: 1 }
-    val mixCounterFlow: Flow<Int> = context.dataStore.data.map { it[MIX_COUNTER_KEY] ?: 0 }
-    val colorStyleFlow: Flow<Int> = context.dataStore.data.map { it[COLOR_STYLE_KEY] ?: COLOR_STYLE_DUO_MODE }
+    val autoCompressionModeFlow: Flow<Int> = dataStore.data.map { it[AUTO_COMPRESSION_MODE_KEY] ?: 1 }
+    val mixCounterFlow: Flow<Int> = dataStore.data.map { it[MIX_COUNTER_KEY] ?: 0 }
+    val colorStyleFlow: Flow<Int> = dataStore.data.map { it[COLOR_STYLE_KEY] ?: COLOR_STYLE_DUO_MODE }
     /** Valor realmente persistido (null si nunca eligió estilo). Para la migración a Duo Mode. */
-    val storedColorStyleFlow: Flow<Int?> = context.dataStore.data.map { it[COLOR_STYLE_KEY] }
-    val duoModeMigrationPromptedFlow: Flow<Boolean> = context.dataStore.data.map { it[DUO_MODE_MIGRATION_PROMPTED_KEY] ?: false }
-    val appLanguageFlow: Flow<String> = context.dataStore.data.map { it[APP_LANGUAGE_KEY] ?: "device" }
-    val autoProcessFlow: Flow<Boolean> = context.dataStore.data.map { it[AUTO_PROCESS_KEY] ?: true }
-    val noteImagesEnabledFlow: Flow<Boolean> = context.dataStore.data.map { it[NOTE_IMAGES_ENABLED_KEY] ?: false }
-    val readingFontFlow: Flow<Int> = context.dataStore.data.map { it[READING_FONT_KEY] ?: 0 }
-    val profileAvatarPathFlow: Flow<String?> = context.dataStore.data.map { it[PROFILE_AVATAR_PATH_KEY] }
+    val storedColorStyleFlow: Flow<Int?> = dataStore.data.map { it[COLOR_STYLE_KEY] }
+    val duoModeMigrationPromptedFlow: Flow<Boolean> = dataStore.data.map { it[DUO_MODE_MIGRATION_PROMPTED_KEY] ?: false }
+    val appLanguageFlow: Flow<String> = dataStore.data.map { it[APP_LANGUAGE_KEY] ?: "device" }
+    val autoProcessFlow: Flow<Boolean> = dataStore.data.map { it[AUTO_PROCESS_KEY] ?: true }
+    val noteImagesEnabledFlow: Flow<Boolean> = dataStore.data.map { it[NOTE_IMAGES_ENABLED_KEY] ?: false }
+    val readingFontFlow: Flow<Int> = dataStore.data.map { it[READING_FONT_KEY] ?: 0 }
+    val profileAvatarPathFlow: Flow<String?> = dataStore.data.map { it[PROFILE_AVATAR_PATH_KEY] }
 
     // --- Key rotation flags ---
-    val keyRotationEnabledFlow: Flow<Boolean> = context.dataStore.data.map { it[KEY_ROTATION_ENABLED] ?: false }
-    val alphaUnlockedFlow: Flow<Boolean> = context.dataStore.data.map { it[ALPHA_UNLOCKED] ?: false }
+    val keyRotationEnabledFlow: Flow<Boolean> = dataStore.data.map { it[KEY_ROTATION_ENABLED] ?: false }
+    val alphaUnlockedFlow: Flow<Boolean> = dataStore.data.map { it[ALPHA_UNLOCKED] ?: false }
 
 
     /**
@@ -210,7 +206,7 @@ class SettingsRepository(private val context: Context) {
      * manualmente (saveNativePicker), el flag queda seteado y respetamos su
      * elección.
      */
-    val nativePickerFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val nativePickerFlow: Flow<Boolean> = dataStore.data.map { prefs ->
         val migrated = prefs[NATIVE_PICKER_MIGRATED_KEY] ?: false
         if (!migrated) {
             true
@@ -219,15 +215,15 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    val aiChatTooltipShownFlow: Flow<Boolean> = context.dataStore.data.map { it[AI_CHAT_TOOLTIP_SHOWN_KEY] ?: false }
-    val binotTabPermissionPromptedFlow: Flow<Boolean> = context.dataStore.data.map { it[BINOT_TAB_PERMISSION_PROMPTED_KEY] ?: false }
+    val aiChatTooltipShownFlow: Flow<Boolean> = dataStore.data.map { it[AI_CHAT_TOOLTIP_SHOWN_KEY] ?: false }
+    val binotTabPermissionPromptedFlow: Flow<Boolean> = dataStore.data.map { it[BINOT_TAB_PERMISSION_PROMPTED_KEY] ?: false }
 
     // ============================================================
     // Setters — API keys (nuevos, listas)
     // ============================================================
 
     suspend fun saveGeminiApiKeys(keys: List<String>) {
-        context.dataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[GEMINI_API_KEYS] = joinKeys(keys)
             // Limpiamos la key singular vieja para evitar duplicaciones
             // cuando el user guarda desde la UI nueva.
@@ -236,7 +232,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun saveGroqApiKeys(keys: List<String>) {
-        context.dataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[GROQ_API_KEYS] = joinKeys(keys)
             prefs.remove(GROQ_API_KEY)
         }
@@ -252,11 +248,11 @@ class SettingsRepository(private val context: Context) {
     // ============================================================
 
     suspend fun saveKeyRotationEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[KEY_ROTATION_ENABLED] = enabled }
+        dataStore.edit { it[KEY_ROTATION_ENABLED] = enabled }
     }
 
     suspend fun saveAlphaUnlocked(enabled: Boolean) {
-        context.dataStore.edit { it[ALPHA_UNLOCKED] = enabled }
+        dataStore.edit { it[ALPHA_UNLOCKED] = enabled }
     }
 
     // ============================================================
@@ -264,57 +260,57 @@ class SettingsRepository(private val context: Context) {
     // ============================================================
 
     suspend fun saveUserName(name: String) {
-        context.dataStore.edit { it[USER_NAME_KEY] = name }
+        dataStore.edit { it[USER_NAME_KEY] = name }
     }
 
     suspend fun saveProfileAvatarPath(path: String?) {
-        context.dataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             if (path.isNullOrBlank()) prefs.remove(PROFILE_AVATAR_PATH_KEY)
             else prefs[PROFILE_AVATAR_PATH_KEY] = path
         }
     }
 
     suspend fun saveThemeMode(mode: Int) {
-        context.dataStore.edit { it[THEME_MODE_KEY] = mode }
+        dataStore.edit { it[THEME_MODE_KEY] = mode }
     }
 
     suspend fun saveRecordMode(mode: Int) {
-        context.dataStore.edit { it[RECORD_MODE_KEY] = mode }
+        dataStore.edit { it[RECORD_MODE_KEY] = mode }
     }
 
     suspend fun saveAiProvider(provider: Int) {
-        context.dataStore.edit { it[AI_PROVIDER_KEY] = provider.coerceIn(0, 2) }
+        dataStore.edit { it[AI_PROVIDER_KEY] = provider.coerceIn(0, 2) }
     }
 
     suspend fun saveAiLanguage(language: String) {
-        context.dataStore.edit { it[AI_LANGUAGE_KEY] = language }
+        dataStore.edit { it[AI_LANGUAGE_KEY] = language }
     }
 
     suspend fun saveAiTask(task: Int) {
-        context.dataStore.edit { it[AI_TASK_KEY] = task }
+        dataStore.edit { it[AI_TASK_KEY] = task }
     }
 
     suspend fun saveAiFormat(format: Int) {
-        context.dataStore.edit { it[AI_FORMAT_KEY] = format }
+        dataStore.edit { it[AI_FORMAT_KEY] = format }
     }
 
     suspend fun saveBackgroundRecording(enabled: Boolean) {
-        context.dataStore.edit { it[BACKGROUND_RECORDING_KEY] = enabled }
+        dataStore.edit { it[BACKGROUND_RECORDING_KEY] = enabled }
     }
 
     suspend fun saveLiveTranscript(enabled: Boolean) {
-        context.dataStore.edit { it[LIVE_TRANSCRIPT_KEY] = enabled }
+        dataStore.edit { it[LIVE_TRANSCRIPT_KEY] = enabled }
     }
 
     suspend fun saveAutoCompressionMode(mode: Int) {
-        context.dataStore.edit { it[AUTO_COMPRESSION_MODE_KEY] = mode.coerceIn(0, 2) }
+        dataStore.edit { it[AUTO_COMPRESSION_MODE_KEY] = mode.coerceIn(0, 2) }
     }
 
     /**
      * Persiste la elección del native picker y marca la migración como hecha.
      */
     suspend fun saveNativePicker(enabled: Boolean) {
-        context.dataStore.edit {
+        dataStore.edit {
             it[NATIVE_PICKER_KEY] = enabled
             it[NATIVE_PICKER_MIGRATED_KEY] = true
         }
@@ -325,7 +321,7 @@ class SettingsRepository(private val context: Context) {
      * existentes. Idempotente.
      */
     suspend fun migrateNativePickerIfNeeded() {
-        context.dataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val alreadyMigrated = prefs[NATIVE_PICKER_MIGRATED_KEY] ?: false
             if (!alreadyMigrated) {
                 prefs[NATIVE_PICKER_KEY] = true
@@ -335,7 +331,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun saveColorStyle(style: Int) {
-        context.dataStore.edit { it[COLOR_STYLE_KEY] = style.coerceIn(0, COLOR_STYLE_DUO_MODE) }
+        dataStore.edit { it[COLOR_STYLE_KEY] = style.coerceIn(0, COLOR_STYLE_DUO_MODE) }
     }
 
     /**
@@ -344,7 +340,7 @@ class SettingsRepository(private val context: Context) {
      * migración aparezca para usuarios recién instalados).
      */
     suspend fun saveUserNameAndMarkDuoMigrationPrompted(name: String) {
-        context.dataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[USER_NAME_KEY] = name
             prefs[DUO_MODE_MIGRATION_PROMPTED_KEY] = true
         }
@@ -357,7 +353,7 @@ class SettingsRepository(private val context: Context) {
      *   persiste el default histórico (Tonal Spot, índice 0).
      */
     suspend fun completeDuoModeMigration(switchToDuo: Boolean) {
-        context.dataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             if (switchToDuo) {
                 prefs[COLOR_STYLE_KEY] = COLOR_STYLE_DUO_MODE
             } else if (prefs[COLOR_STYLE_KEY] == null) {
@@ -369,7 +365,7 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun incrementMixCounter(): Int {
         var result = 0
-        context.dataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             result = ((prefs[MIX_COUNTER_KEY] ?: 0) + 1) % 1000
             prefs[MIX_COUNTER_KEY] = result
         }
@@ -377,36 +373,36 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun resetMixCounter() {
-        context.dataStore.edit { it[MIX_COUNTER_KEY] = 0 }
+        dataStore.edit { it[MIX_COUNTER_KEY] = 0 }
     }
 
-    val blurEnabledFlow: Flow<Boolean> = context.dataStore.data.map { it[BLUR_ENABLED_KEY] ?: true }
+    val blurEnabledFlow: Flow<Boolean> = dataStore.data.map { it[BLUR_ENABLED_KEY] ?: true }
 
     suspend fun saveBlurEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[BLUR_ENABLED_KEY] = enabled }
+        dataStore.edit { it[BLUR_ENABLED_KEY] = enabled }
     }
 
     suspend fun saveAppLanguage(lang: String) {
-        context.dataStore.edit { it[APP_LANGUAGE_KEY] = lang }
+        dataStore.edit { it[APP_LANGUAGE_KEY] = lang }
     }
 
     suspend fun saveAutoProcess(enabled: Boolean) {
-        context.dataStore.edit { it[AUTO_PROCESS_KEY] = enabled }
+        dataStore.edit { it[AUTO_PROCESS_KEY] = enabled }
     }
 
     suspend fun saveNoteImagesEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[NOTE_IMAGES_ENABLED_KEY] = enabled }
+        dataStore.edit { it[NOTE_IMAGES_ENABLED_KEY] = enabled }
     }
 
     suspend fun saveReadingFont(mode: Int) {
-        context.dataStore.edit { it[READING_FONT_KEY] = mode.coerceIn(0, 2) }
+        dataStore.edit { it[READING_FONT_KEY] = mode.coerceIn(0, 2) }
     }
 
     suspend fun saveAiChatTooltipShown(shown: Boolean) {
-        context.dataStore.edit { it[AI_CHAT_TOOLTIP_SHOWN_KEY] = shown }
+        dataStore.edit { it[AI_CHAT_TOOLTIP_SHOWN_KEY] = shown }
     }
 
     suspend fun saveBinotTabPermissionPrompted(shown: Boolean) {
-        context.dataStore.edit { it[BINOT_TAB_PERMISSION_PROMPTED_KEY] = shown }
+        dataStore.edit { it[BINOT_TAB_PERMISSION_PROMPTED_KEY] = shown }
     }
 }

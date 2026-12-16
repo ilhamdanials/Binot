@@ -1,26 +1,38 @@
 package com.obinot.app.data
 
-import android.util.Log
-import androidx.compose.runtime.Immutable
+import com.obinot.app.data.providers.PlatformLock
+import com.obinot.app.data.providers.platformHttpClientEngine
+import com.obinot.app.data.providers.providerLogDebug
+import com.obinot.app.data.providers.providerLogWarn
+import com.obinot.app.data.providers.synchronized
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONObject
-import java.util.Locale
-import java.util.concurrent.TimeUnit
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 /**
  * Imagen derivada de una nota, obtenida desde la API pública de Wikipedia /
  * Wikimedia Commons. Nunca se persiste en Room ni en `.binot`/`.binotbak`:
  * es contenido efímero cacheado en memoria + caché de imágenes de Coil.
+ *
+ * Vive en commonMain: la red usa Ktor (engine por plataforma) y el JSON se
+ * parsea con kotlinx.serialization.
  */
-@Immutable
 data class NoteImage(
     val id: String,
     val thumbUrl: String,
@@ -45,16 +57,35 @@ object NoteImagesRepository {
     private const val MIN_HEIGHT = 200
     private const val SUMMARY_KEYWORD_CHARS = 1200
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
-        .build()
+    private val client: HttpClient by lazy {
+        HttpClient(platformHttpClientEngine()) {
+            install(HttpTimeout) {
+                requestTimeoutMillis = 8_000
+                connectTimeoutMillis = 5_000
+                socketTimeoutMillis = 8_000
+            }
+        }
+    }
 
-    /** LRU en memoria. Sin dependencias de Android para poder testearlo en JVM. */
-    private val cache = object : LinkedHashMap<String, List<NoteImage>>(MAX_CACHE_ENTRIES, 0.75f, true) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<String, List<NoteImage>>?
-        ): Boolean = size > MAX_CACHE_ENTRIES
+    private val json = Json { isLenient = true }
+
+    /** LRU en memoria (access-order manual: `LinkedHashMap` de common no lo soporta). */
+    private val cache = LinkedHashMap<String, List<NoteImage>>()
+    private val cacheLock = PlatformLock()
+
+    private fun cacheGet(key: String): List<NoteImage>? = cacheLock.synchronized {
+        val value = cache.remove(key)
+        if (value != null) cache[key] = value
+        value
+    }
+
+    private fun cachePut(key: String, value: List<NoteImage>) = cacheLock.synchronized {
+        cache.remove(key)
+        cache[key] = value
+        while (cache.size > MAX_CACHE_ENTRIES) {
+            val eldest = cache.keys.firstOrNull() ?: break
+            cache.remove(eldest)
+        }
     }
 
     private val BINOT_META_REGEX = Regex("<!--BINOT_META:.*?-->")
@@ -143,10 +174,10 @@ object NoteImagesRepository {
         buildSearchQueries(title, labels, summary).isNotEmpty()
 
     private fun noteKey(lang: String, keywords: List<String>): String =
-        "$lang|note|" + keywords.joinToString("|") { it.lowercase(Locale.ROOT) }
+        "$lang|note|" + keywords.joinToString("|") { it.lowercase() }
 
     private fun keywordKey(lang: String, keyword: String): String =
-        "$lang|kw|${keyword.lowercase(Locale.ROOT)}"
+        "$lang|kw|${keyword.lowercase()}"
 
     /** Devuelve el resultado ya cacheado en memoria para esta nota, si existe. */
     fun cached(
@@ -158,7 +189,7 @@ object NoteImagesRepository {
         val keywords = buildSearchQueries(title, labels, summary)
         if (keywords.isEmpty()) return null
         for (lang in candidateLanguages(language)) {
-            synchronized(cache) { cache[noteKey(lang, keywords)] }?.let { return it }
+            cacheGet(noteKey(lang, keywords))?.let { return it }
         }
         return null
     }
@@ -178,25 +209,23 @@ object NoteImagesRepository {
         labels: List<String>,
         summary: String,
         language: String
-    ): List<NoteImage> = withContext(Dispatchers.IO) {
+    ): List<NoteImage> {
         val keywords = buildSearchQueries(title, labels, summary)
-        if (keywords.isEmpty()) return@withContext emptyList()
+        if (keywords.isEmpty()) return emptyList()
 
         for (lang in candidateLanguages(language)) {
             val noteCacheKey = noteKey(lang, keywords)
-            synchronized(cache) { cache[noteCacheKey] }?.let { return@withContext it }
+            cacheGet(noteCacheKey)?.let { return it }
 
             val perKeyword = coroutineScope {
                 keywords.mapIndexed { index, keyword ->
-                    async(Dispatchers.IO) {
+                    async {
                         val kwCacheKey = keywordKey(lang, keyword)
-                        synchronized(cache) { cache[kwCacheKey] }?.let {
+                        cacheGet(kwCacheKey)?.let {
                             return@async index to it
                         }
                         val result = searchOnce(lang, keyword)
-                        if (result.isNotEmpty()) {
-                            synchronized(cache) { cache[kwCacheKey] = result }
-                        }
+                        if (result.isNotEmpty()) cachePut(kwCacheKey, result)
                         index to result
                     }
                 }.awaitAll()
@@ -204,11 +233,11 @@ object NoteImagesRepository {
 
             val merged = mergeKeywordResults(keywords, perKeyword)
             if (merged.isNotEmpty()) {
-                synchronized(cache) { cache[noteCacheKey] = merged }
-                return@withContext merged
+                cachePut(noteCacheKey, merged)
+                return merged
             }
         }
-        emptyList()
+        return emptyList()
     }
 
     private fun mergeKeywordResults(
@@ -223,10 +252,10 @@ object NoteImagesRepository {
 
         for ((queryIndex, results) in resultsByKeyword) {
             val weight = weights.getOrElse(queryIndex) { 1.0 }
-            val keyword = keywords.getOrNull(queryIndex)?.lowercase(Locale.ROOT).orEmpty()
+            val keyword = keywords.getOrNull(queryIndex)?.lowercase().orEmpty()
             results.forEachIndexed { rank, image ->
                 var score = weight * (results.size - rank).coerceAtLeast(1)
-                val haystack = (image.id + " " + image.caption).lowercase(Locale.ROOT)
+                val haystack = (image.id + " " + image.caption).lowercase()
                 if (keyword.isNotBlank() && haystack.contains(keyword)) {
                     score *= 1.6
                 }
@@ -241,54 +270,46 @@ object NoteImagesRepository {
             .mapNotNull { images[it] }
     }
 
-    private fun searchOnce(wikiLanguage: String, keyword: String): List<NoteImage> {
+    private suspend fun searchOnce(wikiLanguage: String, keyword: String): List<NoteImage> {
         return try {
-            val url = "https://$wikiLanguage.wikipedia.org/w/api.php".toHttpUrl().newBuilder()
-                .addQueryParameter("action", "query")
-                .addQueryParameter("format", "json")
-                .addQueryParameter("generator", "search")
-                .addQueryParameter("gsrnamespace", "6")
-                .addQueryParameter("gsrlimit", MAX_RESULTS_PER_KEYWORD.toString())
+            val response = client.get("https://$wikiLanguage.wikipedia.org/w/api.php") {
+                header("User-Agent", USER_AGENT)
+                header("Accept", "application/json")
+                parameter("action", "query")
+                parameter("format", "json")
+                parameter("generator", "search")
+                parameter("gsrnamespace", "6")
+                parameter("gsrlimit", MAX_RESULTS_PER_KEYWORD.toString())
                 // Sin `filetype:bitmap`: filtramos MIME y tamaño en cliente para
                 // no perder resultados por restricciones del motor de búsqueda.
-                .addQueryParameter("gsrsearch", keyword)
-                .addQueryParameter("prop", "imageinfo")
-                .addQueryParameter("iiprop", "url|extmetadata|mime|size")
-                .addQueryParameter("iiurlwidth", "1280")
-                .build()
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", "application/json")
-                .build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Log.w(TAG, "Wikipedia search HTTP ${response.code} (lang=$wikiLanguage, keyword=$keyword)")
-                    return@use emptyList<NoteImage>()
-                }
-                val body = response.body?.string() ?: return@use emptyList<NoteImage>()
-                val parsed = parseWikipediaResponse(body).take(MAX_RESULTS_PER_KEYWORD)
-                Log.d(TAG, "Wikipedia search lang=$wikiLanguage keyword=\"$keyword\" -> ${parsed.size} images")
-                parsed
+                parameter("gsrsearch", keyword)
+                parameter("prop", "imageinfo")
+                parameter("iiprop", "url|extmetadata|mime|size")
+                parameter("iiurlwidth", "1280")
             }
+            if (!response.status.isSuccess()) {
+                providerLogWarn(TAG, "Wikipedia search HTTP ${response.status.value} (lang=$wikiLanguage, keyword=$keyword)")
+                return emptyList()
+            }
+            val body = response.bodyAsText()
+            val parsed = parseWikipediaResponse(body).take(MAX_RESULTS_PER_KEYWORD)
+            providerLogDebug(TAG, "Wikipedia search lang=$wikiLanguage keyword=\"$keyword\" -> ${parsed.size} images")
+            parsed
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Wikipedia search failed lang=$wikiLanguage keyword=\"$keyword\": ${e.message}")
+            providerLogWarn(TAG, "Wikipedia search failed lang=$wikiLanguage keyword=\"$keyword\": ${e.message}", e)
             emptyList()
         }
     }
 
-    suspend fun download(url: String): ByteArray? = withContext(Dispatchers.IO) {
-        try {
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", USER_AGENT)
-                .build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext null
-                response.body?.bytes()
+    suspend fun download(url: String): ByteArray? {
+        return try {
+            val response = client.get(url) {
+                header("User-Agent", USER_AGENT)
             }
+            if (!response.status.isSuccess()) return null
+            response.readRawBytes()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -296,43 +317,47 @@ object NoteImagesRepository {
         }
     }
 
-    internal fun parseWikipediaResponse(json: String): List<NoteImage> {
-        val pages = JSONObject(json)
-            .optJSONObject("query")
-            ?.optJSONObject("pages")
+    private fun JsonElement?.asString(): String =
+        (this as? JsonPrimitive)?.contentOrNull ?: ""
+
+    private fun JsonElement?.asIntOrNull(): Int? =
+        (this as? JsonPrimitive)?.intOrNull
+
+    internal fun parseWikipediaResponse(rawJson: String): List<NoteImage> {
+        val root = json.parseToJsonElement(rawJson) as? JsonObject ?: return emptyList()
+        val pages = (root["query"] as? JsonObject)?.get("pages") as? JsonObject
             ?: return emptyList()
 
         val entries = mutableListOf<Pair<Int, NoteImage>>()
-        val keys = pages.keys()
-        while (keys.hasNext()) {
-            val page = pages.optJSONObject(keys.next()) ?: continue
-            val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
-            val mime = info.optString("mime").lowercase(Locale.ROOT)
+        for (pageElement in pages.values) {
+            val page = pageElement as? JsonObject ?: continue
+            val info = (page["imageinfo"] as? JsonArray)?.firstOrNull() as? JsonObject ?: continue
+            val mime = info["mime"].asString().lowercase()
             if (mime != "image/jpeg" && mime != "image/png" && mime != "image/webp") continue
 
-            val width = info.optInt("width")
-            val height = info.optInt("height")
+            val width = info["width"].asIntOrNull() ?: 0
+            val height = info["height"].asIntOrNull() ?: 0
             if (width < MIN_WIDTH || height < MIN_HEIGHT) continue
 
-            val title = page.optString("title")
+            val title = page["title"].asString()
             if (title.isBlank() || isUnwantedImageTitle(title)) continue
 
-            val thumb = info.optString("thumburl").ifBlank { info.optString("url") }
-            val full = info.optString("url").ifBlank { thumb }
-            val pageUrl = info.optString("descriptionurl")
+            val thumb = info["thumburl"].asString().ifBlank { info["url"].asString() }
+            val full = info["url"].asString().ifBlank { thumb }
+            val pageUrl = info["descriptionurl"].asString()
             if (thumb.isBlank() || pageUrl.isBlank()) continue
 
-            val meta = info.optJSONObject("extmetadata")
+            val meta = info["extmetadata"] as? JsonObject
             val caption = cleanMetadataText(
-                meta?.optJSONObject("ImageDescription")?.optString("value").orEmpty()
+                (meta?.get("ImageDescription") as? JsonObject)?.get("value").asString()
             )
             val author = cleanMetadataText(
-                meta?.optJSONObject("Artist")?.optString("value").orEmpty()
+                (meta?.get("Artist") as? JsonObject)?.get("value").asString()
             )
             val license = cleanMetadataText(
-                meta?.optJSONObject("LicenseShortName")?.optString("value").orEmpty()
+                (meta?.get("LicenseShortName") as? JsonObject)?.get("value").asString()
             )
-            val index = page.optInt("index", Int.MAX_VALUE)
+            val index = page["index"].asIntOrNull() ?: Int.MAX_VALUE
             entries.add(
                 index to NoteImage(
                     id = title,
@@ -382,7 +407,7 @@ object NoteImagesRepository {
             val occurrences = HashMap<String, Int>()
             for (match in WORD_REGEX.findAll(cleaned)) {
                 val raw = match.value
-                val key = raw.lowercase(Locale.ROOT)
+                val key = raw.lowercase()
                 if (key in KEYWORD_STOP_WORDS) continue
                 val isAcronym = raw.length in 2..5 && raw.all { it.isUpperCase() || it.isDigit() }
                 if (key.length < 3 && !isAcronym) continue
@@ -429,7 +454,7 @@ object NoteImagesRepository {
         summary: String = ""
     ): List<String> =
         extractKeywords(title, labels, summary)
-            .distinctBy { it.lowercase(Locale.ROOT) }
+            .distinctBy { it.lowercase() }
             .take(MAX_KEYWORDS)
 
     internal fun buildSummaryQuery(summary: String): String? {
@@ -473,11 +498,11 @@ object NoteImagesRepository {
 
     internal fun mapToWikiLanguage(language: String): String {
         val normalized = if (language.isBlank() || language.equals("device", ignoreCase = true)) {
-            Locale.getDefault().language
+            platformDefaultLanguage()
         } else {
             language
         }
-        val lower = normalized.lowercase(Locale.ROOT)
+        val lower = normalized.lowercase()
         LANGUAGE_NAMES[lower]?.let { return it }
         val code = lower.substringBefore('-').substringBefore('_')
         return if (code in SUPPORTED_WIKI_LANGUAGES) code else "en"
@@ -497,13 +522,25 @@ object NoteImagesRepository {
         text = NUMERIC_ENTITY_REGEX.replace(text) { match ->
             val code = match.groupValues[1].toIntOrNull(16)
                 ?: match.groupValues[2].toIntOrNull(10)
-            if (code != null && code in 0..0x10FFFF) String(Character.toChars(code)) else ""
+            if (code != null && code in 0..0x10FFFF) codePointToString(code) else ""
         }
         return text.replace(WHITESPACE_REGEX, " ").trim()
     }
 
+    /** Portable replacement for JVM's `Character.toChars(codePoint)`. */
+    private fun codePointToString(code: Int): String =
+        if (code <= 0xFFFF) {
+            code.toChar().toString()
+        } else {
+            val offset = code - 0x10000
+            charArrayOf(
+                (0xD800 + (offset shr 10)).toChar(),
+                (0xDC00 + (offset and 0x3FF)).toChar()
+            ).concatToString()
+        }
+
     internal fun isUnwantedImageTitle(title: String): Boolean {
-        val lower = title.lowercase(Locale.ROOT)
+        val lower = title.lowercase()
         return UNWANTED_TITLE_KEYWORDS.any { lower.contains(it) }
     }
 }

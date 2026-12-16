@@ -51,6 +51,7 @@ kotlin {
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
             implementation(libs.okio)
+            implementation(libs.androidx.datastore.preferences.core)
         }
         androidMain.dependencies {
             implementation(project.dependencies.platform(libs.androidx.compose.bom))
@@ -93,6 +94,8 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.androidx.junit)
             implementation(libs.androidx.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.ktor.client.core)
         }
     }
 }
