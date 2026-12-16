@@ -13,7 +13,9 @@ actual fun formatMillis(millis: Long, pattern: String): String {
     val formatter = NSDateFormatter()
     formatter.dateFormat = pattern
     formatter.locale = NSLocale.currentLocale
-    return formatter.stringFromDate(NSDate(timeIntervalSince1970 = millis / 1000.0))
+    // NSDate's reference date is 2001-01-01 (978307200 s after the Unix epoch);
+    // Kotlin/Native exposes timeIntervalSinceReferenceDate, not ...Since1970.
+    return formatter.stringFromDate(NSDate(timeIntervalSinceReferenceDate = millis / 1000.0 - 978307200.0))
 }
 
 actual fun platformCurrentDateParts(): DateParts {

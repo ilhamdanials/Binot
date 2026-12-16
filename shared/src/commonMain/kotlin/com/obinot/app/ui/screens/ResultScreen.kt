@@ -88,6 +88,7 @@ import com.obinot.app.platform.rememberIsLandscape
 import com.obinot.app.platform.rememberPlatformContext
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.parseRawHighlights
+import com.obinot.app.ui.components.WavyLinearProgressIndicator
 import com.obinot.core.data.AudioMarkers
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -1923,14 +1924,26 @@ private fun NoteEmojiDialog(
 private fun extractFirstGrapheme(raw: String): String? {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return null
-    return try {
-        val iterator = android.icu.text.BreakIterator.getCharacterInstance()
-        iterator.setText(trimmed)
-        val end = iterator.next()
-        if (end > 0) trimmed.substring(0, end).trim().ifBlank { null } else trimmed.take(1)
-    } catch (_: Exception) {
-        trimmed.take(1)
+    var i = 0
+    // Base code point (surrogate-pair aware).
+    i += if (trimmed[i].isHighSurrogate() && i + 1 < trimmed.length && trimmed[i + 1].isLowSurrogate()) 2 else 1
+    while (i < trimmed.length) {
+        val c = trimmed[i]
+        when {
+            c == '\u200D' -> {
+                // Zero-width joiner: consume it plus the joined code point.
+                i++
+                if (i < trimmed.length) {
+                    i += if (trimmed[i].isHighSurrogate() && i + 1 < trimmed.length && trimmed[i + 1].isLowSurrogate()) 2 else 1
+                }
+            }
+            c == '\uFE0F' || c == '\u20E3' || c in '\u0300'..'\u036F' -> i++
+            // Skin tone modifiers U+1F3FB..U+1F3FF (surrogate pair D83C DFFB..DFFF).
+            c == '\uD83C' && i + 1 < trimmed.length && trimmed[i + 1] in '\uDFFB'..'\uDFFF' -> i += 2
+            else -> break
+        }
     }
+    return trimmed.substring(0, i).trim().ifEmpty { null }
 }
 
 // ============================================================
@@ -2559,15 +2572,13 @@ private fun ExpressiveAudioBar(
             },
         contentAlignment = Alignment.Center
     ) {
-        LinearWavyProgressIndicator(
+        WavyLinearProgressIndicator(
             progress = { progress },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(24.dp),
             color = tint,
-            trackColor = tint.copy(alpha = 0.20f),
-            amplitude = { with(density) { 2.dp.toPx() } },
-            wavelength = 28.dp
+            trackColor = tint.copy(alpha = 0.20f)
         )
     }
 }

@@ -57,7 +57,7 @@ private val DIAGRAM_PREVIEW_HEIGHT = 220.dp
 
 // Coil 3's SvgDecoder accepts a ByteArray model directly (works cross-platform,
 // unlike the old JVM-only ByteBuffer and unlike ByteString which isn't mapped).
-private fun svgByteBuffer(svg: String): ByteArray = svg.toByteArray(Charsets.UTF_8)
+private fun svgByteBuffer(svg: String): ByteArray = svg.encodeToByteArray()
 
 /**
  * Native Mermaid diagram: Rust (`mermaid-svg` via UniFFI) renders the SVG,

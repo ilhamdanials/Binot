@@ -284,12 +284,32 @@ private fun estimateInlineMathSize(latex: String): Pair<Float, Float> {
  * Evita re-parsear al volver a abrir una nota o al recomponer.
  */
 private object MarkdownParseCache {
-    private val cache = android.util.LruCache<String, List<MarkdownItem>>(12)
+    private const val MAX_ENTRIES = 12
+    private val lock = com.obinot.app.data.providers.PlatformLock()
+    private val cache = LinkedHashMap<String, List<MarkdownItem>>()
 
-    fun get(text: String): List<MarkdownItem>? = cache.get(text)
+    fun get(text: String): List<MarkdownItem>? {
+        lock.lock()
+        try {
+            val value = cache.remove(text) ?: return null
+            cache[text] = value // LRU: reinsert as most recently used
+            return value
+        } finally {
+            lock.unlock()
+        }
+    }
 
     fun put(text: String, items: List<MarkdownItem>) {
-        cache.put(text, items)
+        lock.lock()
+        try {
+            cache.remove(text)
+            cache[text] = items
+            while (cache.size > MAX_ENTRIES) {
+                cache.remove(cache.keys.first())
+            }
+        } finally {
+            lock.unlock()
+        }
     }
 }
 
