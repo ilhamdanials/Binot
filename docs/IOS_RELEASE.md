@@ -39,6 +39,12 @@ artifact **`obinot-unsigned-ipa-<os>`** (retención 30 días). Para instalarlo:
 Se genera una copia por cada pata del matrix (`macos-latest`, `macos-15`, `macos-26`,
 `xcode-27`): usa la que termine primero.
 
+### Plan B: Codemagic (`codemagic.yaml`)
+Con el repositorio conectado en codemagic.io, el workflow `ios-unsigned` (Mac mini M2,
+250 min/mes gratis en plan personal) genera el mismo IPA sin firmar. **No ejecuta tests
+ni Rust a propósito**: esos minutos son de pago/limitados, mientras que GitHub Actions es
+gratis en repos públicos y ya corre `:shared:iosSimulatorArm64Test` y `cargo test`.
+
 ## Release firmada y TestFlight
 
 `.github/workflows/ios-release.yml` se dispara con tags `v*.*.*`. Si faltan los secrets de firma,

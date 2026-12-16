@@ -49,31 +49,10 @@ workflows:
           fi
           "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" --version | head -6
 
-      - name: Ensure Rust toolchain + iOS arm64 targets
-        script: |
-          set -e
-          export PATH="$HOME/.cargo/bin:$PATH"
-          if ! command -v cargo >/dev/null 2>&1; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-            export PATH="$HOME/.cargo/bin:$PATH"
-          fi
-          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-          cargo --version
-
-      - name: Rust diagram tests
-        script: |
-          set -e
-          export PATH="$HOME/.cargo/bin:$PATH"
-          cd rust/obinot-diagrams
-          cargo test --locked
-
-      - name: Shared iOS unit tests
-        script: |
-          set -e
-          # `gradle` resolves to the pinned 9.7.1 exported through $CM_ENV above.
-          gradle --version | head -4
-          gradle :shared:iosSimulatorArm64Test --no-daemon
-
+      # NOTE: tests are intentionally NOT run here. Codemagic minutes are metered
+      # (250 free macOS M2 min/month) while GitHub Actions is free for public
+      # repos, and ios-dev.yml already runs `:shared:iosSimulatorArm64Test` and
+      # the Rust tests. This workflow only produces the unsigned IPA.
       - name: Generate Xcode project
         script: |
           set -e

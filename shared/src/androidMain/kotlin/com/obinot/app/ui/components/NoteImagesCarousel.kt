@@ -164,9 +164,10 @@ private fun NoteImagesCarousel(
             ) {
                 Column {
                     AsyncImage(
+                        // Coil 3: request-level crossfade was removed; transitions are
+                        // configured on the ImageLoader (default here = no crossfade).
                         model = ImageRequest.Builder(context)
                             .data(image.thumbUrl)
-                            .crossfade(false)
                             .build(),
                         contentDescription = image.caption,
                         contentScale = ContentScale.Crop,

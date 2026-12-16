@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +53,7 @@ import com.obinot.core.DiagramRenderer
 import com.obinot.core.DiagramResult
 import java.util.Locale
 import okio.ByteString
-import okio.encodeUtf8
+import okio.ByteString.Companion.encodeUtf8
 
 /** Altura fija de la vista previa: evita saltos de layout mientras Coil decodifica. */
 private val DIAGRAM_PREVIEW_HEIGHT = 220.dp
@@ -108,6 +109,8 @@ fun MermaidDiagram(
                 ImageRequest.Builder(context).data(svgBuffer).build()
             }
             val painter = rememberAsyncImagePainter(model = request)
+            // Coil 3: AsyncImagePainter.state is a StateFlow<State>.
+            val painterState by painter.state.collectAsState()
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = scheme.surfaceVariant.copy(alpha = 0.35f),
@@ -132,7 +135,7 @@ fun MermaidDiagram(
                             .fillMaxSize()
                             .padding(12.dp)
                     )
-                    when (painter.state) {
+                    when (painterState) {
                         is AsyncImagePainter.State.Success -> Unit
                         is AsyncImagePainter.State.Error -> {
                             Box(
