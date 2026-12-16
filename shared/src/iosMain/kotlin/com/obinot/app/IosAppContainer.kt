@@ -1,0 +1,47 @@
+package com.obinot.app
+
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.obinot.app.data.AppDatabase
+import com.obinot.app.data.LabelRepository
+import com.obinot.app.data.NoteRepository
+import com.obinot.app.data.SettingsRepository
+import com.obinot.app.data.createIosSettingsDataStore
+import kotlinx.coroutines.Dispatchers
+import platform.Foundation.NSHomeDirectory
+
+/**
+ * iOS counterpart of `AppContainer` (androidMain). Shares the same Room
+ * schema/migrations and the same DataStore file format as Android.
+ */
+class IosAppContainer {
+    val database: AppDatabase by lazy { createIosDatabase() }
+
+    val noteRepository: NoteRepository by lazy { NoteRepository(database.noteDao()) }
+
+    val labelRepository: LabelRepository by lazy { LabelRepository(database.labelDao()) }
+
+    val settingsRepository: SettingsRepository by lazy {
+        SettingsRepository(createIosSettingsDataStore())
+    }
+}
+
+internal fun createIosDatabase(): AppDatabase {
+    val dbPath = "${NSHomeDirectory()}/Documents/binot_db"
+    return Room.databaseBuilder<AppDatabase>(name = dbPath)
+        .setDriver(BundledSQLiteDriver())
+        .setQueryCoroutineContext(Dispatchers.IO)
+        .addMigrations(
+            AppDatabase.MIGRATION_3_4,
+            AppDatabase.MIGRATION_4_5,
+            AppDatabase.MIGRATION_5_6,
+            AppDatabase.MIGRATION_6_7,
+            AppDatabase.MIGRATION_7_8,
+            AppDatabase.MIGRATION_8_9,
+            AppDatabase.MIGRATION_9_10,
+            AppDatabase.MIGRATION_10_11,
+            AppDatabase.MIGRATION_11_12
+        )
+        .fallbackToDestructiveMigration(dropAllTables = true)
+        .build()
+}

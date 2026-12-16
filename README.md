@@ -113,6 +113,21 @@ The project includes a `baselineprofile` module — generate a profile against a
 
 Release builds need signing keys via environment variables (`KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`). CI injects them from GitHub Secrets.
 
+### Project structure (Kotlin Multiplatform)
+
+The Kotlin codebase is a Kotlin Multiplatform project (`:shared`) plus a thin Android application shell (`:app`):
+
+| Path | Contents |
+| --- | --- |
+| `app/` | Android application shell only: `AndroidManifest.xml`, signing config, `cargoNdkBuild` (compiles `rust/obinot-diagrams` into `build/generated/jniLibs`) and the dependency on `:shared`. |
+| `shared/src/commonMain/` | Platform-independent Kotlin: AI providers (`ProviderRouter`, Gemini/Groq over Ktor), repositories (Room KMP + DataStore KMP), all four ViewModels (`History`, `Record`, `Result`, `Settings`), shared core (`TextChunker`, `AudioMarkers`, `ColorSpans`, `AudioCompressor` math) and the `com.obinot.app.platform` `expect` declarations. |
+| `shared/src/androidMain/` | Jetpack Compose UI (`ui/`), `MainActivity`, `BinotApplication`, `actual` implementations of the platform layer (`Context`/`Uri` typealiases, strings, audio, files, backup ZIP, APK update), Android audio recorder/service, crash handler, diagram renderer (JNA/UniFFI) and app resources. |
+| `shared/src/iosMain/` | `actual` stubs for the platform layer. The iOS app is not functional yet; only the Android target is built and tested. |
+| `shared/src/androidHostTest/` | Robolectric/JUnit host tests. |
+| `rust/obinot-diagrams/` | Rust Mermaid-to-SVG core (UniFFI) used by the diagram renderer. |
+
+Only `assembleRelease`/`assembleDebug` on the Android target is supported today.
+
 ## Privacy
 
 Obinot has no servers, no accounts, and no telemetry. All notes, audio, and settings stay on your device. AI features send data directly from your device to your chosen provider using your own API key. Crash logs are saved locally and only shared if you explicitly tap "Share".

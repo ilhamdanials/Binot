@@ -30,26 +30,14 @@
 }
 -dontwarn kotlinx.coroutines.**
 
-# ---------- Moshi (KotlinJsonAdapterFactory por reflexión) ----------
-# Solo los DTOs de la API usan Moshi reflectivo. El resto de `data` no
-# necesita keep: Room ya protege sus entidades y R8 puede encogerlo.
--keep class com.obinot.core.data.api.** { *; }
--keep class kotlin.reflect.** { *; }
--keep class kotlin.jvm.internal.** { *; }
--keep class com.squareup.moshi.** { *; }
--keepclassmembers class com.squareup.moshi.** { *; }
--dontwarn com.squareup.moshi.**
--dontwarn javax.annotation.**
+# ---------- kotlinx.serialization ----------
+# notes.json (backups `.obinotbak`) y la API de IA usan kotlinx.serialization;
+# los serializers se generan en compilación y se referencian estáticamente,
+# así que no hacen falta reglas keep adicionales.
 
-# ---------- OkHttp / Retrofit ----------
--keep class retrofit2.** { *; }
--keepclassmembers class retrofit2.** { *; }
--dontwarn retrofit2.**
+# ---------- OkHttp / Okio (Coil + Ktor OkHttp engine) ----------
 -dontwarn okhttp3.**
 -dontwarn okio.**
--keepclasseswithmembers class * {
-    @retrofit2.http.* <methods>;
-}
 
 # ---------- Room ----------
 -keep class * extends androidx.room.RoomDatabase

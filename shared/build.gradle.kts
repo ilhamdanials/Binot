@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.devtools.ksp)
+    alias(libs.plugins.skie)
 }
 
 kotlin {
@@ -51,6 +52,8 @@ kotlin {
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
             implementation(libs.okio)
+            implementation(libs.kmp.zip)
+            implementation(libs.kmp.zip.okio)
             implementation(libs.androidx.datastore.preferences.core)
             implementation(libs.androidx.room.runtime)
             implementation(libs.androidx.lifecycle.viewmodel)
@@ -70,24 +73,17 @@ kotlin {
             implementation(libs.coil.compose)
             implementation(libs.coil.svg)
             implementation("net.java.dev.jna:jna:5.18.1@aar")
-            implementation(libs.androidx.datastore.preferences)
-            implementation(libs.androidx.lifecycle.runtime.compose)
-            implementation(libs.androidx.lifecycle.runtime.ktx)
             implementation(libs.androidx.lifecycle.viewmodel.compose)
             implementation(libs.androidx.navigation.compose)
-            implementation(libs.androidx.room.ktx)
-            implementation(libs.converter.moshi)
             implementation(libs.kotlinx.coroutines.android)
-            implementation(libs.logging.interceptor)
-            implementation(libs.moshi.kotlin)
             implementation(libs.okhttp)
-            implementation(libs.retrofit)
             implementation(libs.material.kolor)
             implementation(libs.ratex.android)
             implementation(libs.ktor.client.okhttp)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
+            implementation(libs.androidx.sqlite.bundled)
         }
         getByName("androidHostTest").dependencies {
             implementation(libs.junit)
@@ -98,9 +94,15 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)
         }
+        getByName("iosSimulatorArm64Test").dependencies {
+            implementation(kotlin("test"))
+        }
     }
 }
 
 dependencies {
     add("kspAndroid", libs.androidx.room.compiler)
+    add("kspIosX64", libs.androidx.room.compiler)
+    add("kspIosArm64", libs.androidx.room.compiler)
+    add("kspIosSimulatorArm64", libs.androidx.room.compiler)
 }
