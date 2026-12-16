@@ -117,7 +117,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.obinot.app.R
+import com.obinot.core.R
 import com.obinot.app.data.LabelEntity
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.ui.components.BouncyButton

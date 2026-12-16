@@ -70,7 +70,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.obinot.app.R
+import com.obinot.core.R
 import com.obinot.app.ui.components.AudioFilePickerSheet
 import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyOutlinedButton

@@ -9,7 +9,7 @@ import android.os.Environment
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.obinot.app.R
+import com.obinot.core.R
 import com.obinot.app.data.LabelEntity
 import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity

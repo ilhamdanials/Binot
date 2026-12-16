@@ -3,7 +3,7 @@ package com.obinot.app.ui.components
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.obinot.app.R
+import com.obinot.core.R
 
 /**
  * Idiomas soportados por la app (per-app locale). El código "device" sigue el

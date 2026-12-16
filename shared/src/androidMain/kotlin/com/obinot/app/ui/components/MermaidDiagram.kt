@@ -45,7 +45,7 @@ import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
-import com.obinot.app.R
+import com.obinot.core.R
 import com.obinot.app.ui.theme.LocalIsDuoMode
 import com.obinot.core.DiagramColors
 import com.obinot.core.DiagramRenderer

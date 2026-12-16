@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.obinot.app.R
+import com.obinot.core.R
 import com.obinot.app.data.NoteImage
 import com.obinot.app.data.NoteImagesRepository
 import kotlinx.coroutines.delay

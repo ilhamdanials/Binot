@@ -1,5 +1,7 @@
 package com.obinot.app
 
+import com.obinot.core.R
+
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.content.Intent
 import android.net.Uri

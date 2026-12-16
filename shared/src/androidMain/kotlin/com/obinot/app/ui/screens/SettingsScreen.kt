@@ -31,7 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.obinot.app.R
+import com.obinot.core.R
 import com.obinot.app.ui.components.LocalBottomBarInset
 import com.obinot.app.ui.components.bouncyClickable
 

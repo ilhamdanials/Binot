@@ -137,7 +137,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
-import com.obinot.app.R
+import com.obinot.core.R
 import com.obinot.app.ui.components.AudioFilePickerSheet
 import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyCapsule

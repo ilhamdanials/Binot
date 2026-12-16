@@ -37,7 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.edit
-import com.obinot.app.R
+import com.obinot.core.R
 import com.obinot.app.data.SettingsRepository
 import com.obinot.app.data.dataStore
 import kotlinx.coroutines.Dispatchers

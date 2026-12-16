@@ -1,5 +1,7 @@
 package com.obinot.app
 
+import com.obinot.core.R
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context

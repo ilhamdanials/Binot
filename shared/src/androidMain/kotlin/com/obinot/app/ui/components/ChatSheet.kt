@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.obinot.app.R
+import com.obinot.core.R
 import com.obinot.app.viewmodel.ChatMessage
 import com.obinot.app.viewmodel.ResultViewModel
 import kotlinx.coroutines.launch

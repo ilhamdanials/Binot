@@ -68,7 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.obinot.app.R
+import com.obinot.core.R
 import com.obinot.core.data.api.Content
 import com.obinot.core.data.api.GenerateContentRequest
 import com.obinot.core.data.api.GroqChatRequest

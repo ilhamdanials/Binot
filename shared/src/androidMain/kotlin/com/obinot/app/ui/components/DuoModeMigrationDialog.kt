@@ -39,7 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.obinot.app.R
+import com.obinot.core.R
 import com.obinot.app.ui.theme.BinotTheme
 import com.obinot.app.ui.theme.ColorStyle
 
