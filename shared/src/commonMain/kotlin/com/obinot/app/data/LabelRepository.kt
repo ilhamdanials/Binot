@@ -17,7 +17,7 @@ class LabelRepository(private val labelDao: LabelDao) {
      * migrar desde la versión vieja, o cualquier label huérfano.
      */
     suspend fun ensureLabelsExist(names: List<String>) {
-        val now = System.currentTimeMillis()
+        val now = platformNowMillis()
         names
         .map { it.trim() }
         .filter { it.isNotBlank() }
