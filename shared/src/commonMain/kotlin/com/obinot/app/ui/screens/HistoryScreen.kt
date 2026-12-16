@@ -1278,7 +1278,7 @@ fun HistoryScreen(
                 BouncyButton(
                     onClick = {
                         val apkUrl = latestRelease!!.assets?.firstOrNull()?.browser_download_url ?: latestRelease!!.html_url
-                        openUrl(apkUrl)
+                        apkUrl?.let(openUrl)
                         viewModel.dismissUpdateNotification()
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp)
@@ -1286,7 +1286,7 @@ fun HistoryScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 BouncyOutlinedButton(
                     onClick = {
-                        openUrl(latestRelease!!.html_url)
+                        latestRelease?.html_url?.let(openUrl)
                         viewModel.dismissUpdateNotification()
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp)

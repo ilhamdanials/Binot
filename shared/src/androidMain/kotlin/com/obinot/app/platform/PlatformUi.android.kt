@@ -245,17 +245,30 @@ actual fun rememberFileDropImporter(
             }
         }
     }
-    return Modifier.dragAndDropTarget(
-        shouldStartDragAndDrop = { event ->
-            val types = event.mimeTypes()
-            types.isEmpty() || types.any { mimeType ->
-                mimeType.startsWith("audio/") ||
-                    mimeType == "application/zip" ||
-                    mimeType == "application/octet-stream" ||
-                    mimeType.startsWith("application/") ||
-                    mimeType == "*/*"
+    val shouldStart: (DragAndDropEvent) -> Boolean = { event ->
+        val clip = event.toAndroidDragEvent().clipData
+        if (clip == null) {
+            false
+        } else {
+            var accepted = false
+            for (i in 0 until clip.itemCount) {
+                val uri = clip.getItemAt(i).uri
+                val mime = uri?.let { context.contentResolver.getType(it) }.orEmpty()
+                if (mime.startsWith("audio/") ||
+                    mime == "application/zip" ||
+                    mime == "application/octet-stream" ||
+                    mime.startsWith("application/") ||
+                    mime == "*/*"
+                ) {
+                    accepted = true
+                    break
+                }
             }
-        },
+            accepted
+        }
+    }
+    return Modifier.dragAndDropTarget(
+        shouldStartDragAndDrop = shouldStart,
         target = target
     )
 }
