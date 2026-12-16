@@ -5,4 +5,4 @@ import platform.Foundation.currentLocale
 import platform.Foundation.languageCode
 
 internal actual fun platformDefaultLanguage(): String =
-    NSLocale.currentLocale.languageCode ?: "en"
+    NSLocale.currentLocale.languageCode

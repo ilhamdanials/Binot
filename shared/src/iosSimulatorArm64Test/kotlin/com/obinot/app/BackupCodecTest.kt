@@ -13,8 +13,7 @@ import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
 import okio.buffer
-import okio.sink
-import okio.source
+import okio.use
 import platform.Foundation.NSTemporaryDirectory
 
 class BackupCodecTest {
