@@ -18,6 +18,7 @@ workflows:
         - ~/.gradle
         - ~/.konan
         - ~/.cargo
+        - ~/gradle-9.7.1
         - rust/obinot-diagrams/target
     triggering:
       events:
@@ -27,12 +28,26 @@ workflows:
           include: true
           source: true
     scripts:
-      - name: Install tools (xcodegen, gradle if missing)
+      - name: Install tools (xcodegen + pinned Gradle 9.7.1)
         script: |
           set -e
           brew install xcodegen
-          command -v gradle >/dev/null 2>&1 || brew install gradle
-          gradle --version | head -5
+          # AGP 9.5 requires Gradle >= 9.6.0; the Codemagic image ships 8.14.1 and
+          # the repo has no gradle-wrapper.jar, so install Gradle 9.7.1 pinned
+          # (same version as the GitHub workflows) and export it for later steps.
+          GRADLE_VERSION=9.7.1
+          if [ ! -x "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" ]; then
+            curl -sSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+            unzip -q /tmp/gradle.zip -d "$HOME"
+          fi
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "PATH=$HOME/gradle-${GRADLE_VERSION}/bin:$PATH" >> "$CM_ENV"
+          fi
+          # Fallback in case CM_ENV is unavailable: shadow the preinstalled 8.14.1.
+          if [ -w /usr/local/bin ]; then
+            ln -sf "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle || true
+          fi
+          "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" --version | head -6
 
       - name: Ensure Rust toolchain + iOS arm64 targets
         script: |
@@ -55,11 +70,9 @@ workflows:
       - name: Shared iOS unit tests
         script: |
           set -e
-          if [ -x "./gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
-            ./gradlew :shared:iosSimulatorArm64Test --no-daemon
-          else
-            gradle :shared:iosSimulatorArm64Test --no-daemon
-          fi
+          # `gradle` resolves to the pinned 9.7.1 exported through $CM_ENV above.
+          gradle --version | head -4
+          gradle :shared:iosSimulatorArm64Test --no-daemon
 
       - name: Generate Xcode project
         script: |

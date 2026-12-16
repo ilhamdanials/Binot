@@ -24,10 +24,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
@@ -72,16 +73,18 @@ fun Modifier.frostedSurface(
     if (!enabled) return this.clip(shape).background(fallbackColor)
     if (!isLiveBlurSupported) return this.clip(shape).background(fallbackColor.copy(alpha = 0.94f))
 
+    // Haze 2.x API: hazeBlur(input = HazeInput.Sources(state), style = HazeBlurStyle { ... })
+    // (hazeEffect/HazeStyle/HazeTint were removed in Haze 2.0).
     return this
         .clip(shape)
-        .hazeEffect(
-            state = backdrop,
-            style = HazeStyle(
-                backgroundColor = fallbackColor,
-                tints = listOf(HazeTint(tint)),
-                blurRadius = radius,
-                noiseFactor = 0f
-            )
+        .hazeBlur(
+            input = HazeInput.Sources(backdrop),
+            style = HazeBlurStyle {
+                backgroundColor(fallbackColor)
+                colorEffects(listOf(HazeColorEffect.tint(tint)))
+                blurRadius(radius)
+                noiseFactor(0f)
+            }
         )
 }
 
