@@ -1,14 +1,6 @@
 package com.obinot.app.ui.screens
 
 import com.obinot.app.ui.components.FrostedModalBottomSheet
-import android.content.Context
-import android.content.Intent
-import android.content.res.Configuration
-import android.graphics.Color as AndroidColor
-import android.net.Uri
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
@@ -36,7 +28,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -56,8 +47,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draganddrop.DragAndDropEvent
-import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.mimeTypes
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.material.icons.Icons
@@ -86,6 +75,25 @@ import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.backhandler.BackHandler
+import com.obinot.app.data.formatMillis
+import com.obinot.app.data.parseIsoUtcMillis
+import com.obinot.app.platform.PlatformFilePickerSheetHost
+import com.obinot.app.platform.PlatformUri
+import com.obinot.app.platform.exportNoteToBinotFile
+import com.obinot.app.platform.rememberAppVersionName
+import com.obinot.app.platform.rememberDocumentPicker
+import com.obinot.app.platform.rememberExternalUrlOpener
+import com.obinot.app.platform.rememberFileDropImporter
+import com.obinot.app.platform.rememberFileSharer
+import com.obinot.app.platform.rememberFlagPref
+import com.obinot.app.platform.rememberIsLandscape
+import com.obinot.app.platform.rememberPlatformContext
+import com.obinot.app.resources.Res
+import com.obinot.app.ui.theme.parseHexColor
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -100,12 +108,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -117,7 +122,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.obinot.core.R
 import com.obinot.app.data.LabelEntity
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.ui.components.BouncyButton
@@ -130,12 +134,9 @@ import com.obinot.app.ui.components.observeBouncyPress
 import com.obinot.app.ui.theme.isDynamicLabelColor
 import com.obinot.app.ui.theme.resolveLabelColors
 import com.obinot.app.ui.theme.resolveLabelDotColor
-import com.obinot.app.utils.ImportExportHelper
 import com.obinot.app.viewmodel.HistoryViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.*
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -159,7 +160,7 @@ class MagneticSwipeState {
     var columnCount by mutableIntStateOf(1)
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun HistoryScreen(
     viewModel: HistoryViewModel,
@@ -167,13 +168,14 @@ fun HistoryScreen(
     sharedTransitionScope: SharedTransitionScope,
     onNoteClick: (Int) -> Unit,
     onTrashClick: () -> Unit,
-    onImportFile: suspend (Uri) -> Int?,
+    onImportFile: suspend (PlatformUri) -> Int?,
     useNativePicker: Boolean = false
 ) {
-    val context = LocalContext.current
+    val context = rememberPlatformContext()
     val haptics = LocalHapticFeedback.current
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = rememberIsLandscape()
+    val openUrl = rememberExternalUrlOpener()
+    val fileSharer = rememberFileSharer()
     val notes by viewModel.filteredNotes.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val latestRelease by viewModel.latestRelease.collectAsState()
@@ -200,8 +202,8 @@ fun HistoryScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var isSearchFocused by remember { mutableStateOf(false) }
 
-    val sharedPreferences = remember { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
-    var isGridView by remember { mutableStateOf(sharedPreferences.getBoolean("is_grid_view", true)) }
+    val gridPref = rememberFlagPref("is_grid_view", true)
+    var isGridView by remember { mutableStateOf(gridPref.value) }
 
     val focusManager = LocalFocusManager.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -238,16 +240,13 @@ fun HistoryScreen(
 
     val sortOptions = remember {
         listOf(
-            Icons.Default.AccessTime to R.string.sort_newest,
-            Icons.Default.History to R.string.sort_oldest,
-            Icons.AutoMirrored.Filled.Sort to R.string.history_sort_alpha
+            Icons.Default.AccessTime to Res.string.sort_newest,
+            Icons.Default.History to Res.string.sort_oldest,
+            Icons.AutoMirrored.Filled.Sort to Res.string.history_sort_alpha
         )
     }
 
-    val currentVersion = remember {
-        try { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.0" }
-        catch (e: Exception) { "1.0.0" }
-    }
+    val currentVersion = rememberAppVersionName()
 
     val isTransitioning = animatedVisibilityScope.transition.currentState != animatedVisibilityScope.transition.targetState
 
@@ -255,15 +254,18 @@ fun HistoryScreen(
         viewModel.checkForAppUpdate(currentVersion)
     }
 
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let {
-            coroutineScope.launch {
-                snackbarHostState.showSnackbar(context.getString(R.string.snackbar_importing))
-                val newId = onImportFile(it)
-                if (newId != null) {
-                    onNoteClick(newId)
-                } else {
-                    snackbarHostState.showSnackbar(context.getString(R.string.snackbar_import_failed))
+    val documentPicker = rememberDocumentPicker(arrayOf("*/*"))
+    val startImport: () -> Unit = {
+        documentPicker.launch { uri ->
+            if (uri != null) {
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(getString(Res.string.snackbar_importing))
+                    val newId = onImportFile(uri)
+                    if (newId != null) {
+                        onNoteClick(newId)
+                    } else {
+                        snackbarHostState.showSnackbar(getString(Res.string.snackbar_import_failed))
+                    }
                 }
             }
         }
@@ -275,68 +277,18 @@ fun HistoryScreen(
         if (useNativePicker) {
             showNativePickerSheet = true
         } else {
-            importLauncher.launch(arrayOf("*/*"))
+            startImport()
         }
     }
 
     var isDragHovering by remember { mutableStateOf(false) }
 
-    val dragAndDropCallback = remember(context, coroutineScope, snackbarHostState, onImportFile) {
-        object : DragAndDropTarget {
-            override fun onStarted(event: DragAndDropEvent) {
-                isDragHovering = true
-            }
-            override fun onEnded(event: DragAndDropEvent) {
-                isDragHovering = false
-            }
-            override fun onDrop(event: DragAndDropEvent): Boolean {
-                isDragHovering = false
-                val activity = context as? android.app.Activity
-                val androidEvent = event.toAndroidDragEvent()
-                val permission = activity?.requestDragAndDropPermissions(androidEvent)
-
-                val uris = mutableListOf<Uri>()
-                val clipData = androidEvent.clipData
-                if (clipData != null) {
-                    for (i in 0 until clipData.itemCount) {
-                        clipData.getItemAt(i).uri?.let { uris.add(it) }
-                    }
-                }
-
-                if (uris.isEmpty()) {
-                    permission?.release()
-                    return false
-                }
-
-                var firstImportedId: Int? = null
-                var successCount = 0
-                var failCount = 0
-                coroutineScope.launch {
-                    for (uri in uris) {
-                        val newId = onImportFile(uri)
-                        if (newId != null) {
-                            successCount++
-                            if (firstImportedId == null) firstImportedId = newId
-                        } else {
-                            failCount++
-                        }
-                    }
-                    permission?.release()
-                    val msg = when {
-                        failCount == 0 && successCount > 1 -> context.getString(R.string.record_imported_multiple, successCount)
-                        failCount == 0 -> context.getString(R.string.record_imported_success)
-                        successCount == 0 -> context.getString(R.string.record_imported_none)
-                        else -> context.getString(R.string.record_imported_partial, successCount, failCount)
-                    }
-                    snackbarHostState.showSnackbar(msg)
-                    if (firstImportedId != null && uris.size == 1) {
-                        onNoteClick(firstImportedId)
-                    }
-                }
-                return true
-            }
-        }
-    }
+    val dropModifier = rememberFileDropImporter(
+        snackbarHostState = snackbarHostState,
+        onHoverChange = { isDragHovering = it },
+        onImportFile = onImportFile,
+        onFirstImported = onNoteClick
+    )
 
     BackHandler(enabled = isSearchFocused || searchQuery.isNotEmpty() || selectionMode || drawerState.isOpen) {
         if (drawerState.isOpen) {
@@ -368,14 +320,14 @@ fun HistoryScreen(
 
                     // ---------- Drawer header ----------
                     Text(
-                        text = stringResource(R.string.history_drawer_title),
+                        text = stringResource(Res.string.history_drawer_title),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
                     )
                     Text(
-                        text = stringResource(R.string.history_drawer_subtitle),
+                        text = stringResource(Res.string.history_drawer_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
@@ -386,7 +338,7 @@ fun HistoryScreen(
                     // ---------- Sort ----------
                     DrawerSectionHeader(
                         icon = Icons.AutoMirrored.Filled.Sort,
-                        title = stringResource(R.string.history_sort_by)
+                        title = stringResource(Res.string.history_sort_by)
                     )
 
                     Row(
@@ -443,7 +395,7 @@ fun HistoryScreen(
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            stringResource(R.string.history_labels_header),
+                            stringResource(Res.string.history_labels_header),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
@@ -456,7 +408,7 @@ fun HistoryScreen(
                             ) {
                                 Icon(
                                     Icons.Default.Delete,
-                                    contentDescription = stringResource(R.string.history_labels_delete_cd),
+                                    contentDescription = stringResource(Res.string.history_labels_delete_cd),
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -468,7 +420,7 @@ fun HistoryScreen(
                         ) {
                             Icon(
                                 Icons.Default.Checklist,
-                                contentDescription = stringResource(R.string.history_labels_multiselect_cd),
+                                contentDescription = stringResource(Res.string.history_labels_multiselect_cd),
                                 tint = if (isMultiSelectLabelMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -479,7 +431,7 @@ fun HistoryScreen(
 
                     // All notes item
                     LabelDrawerItem(
-                        text = stringResource(R.string.history_all_notes),
+                        text = stringResource(Res.string.history_all_notes),
                         leadingContent = {
                             Icon(
                                 Icons.Default.History,
@@ -556,7 +508,7 @@ fun HistoryScreen(
                                 ) {
                                     Icon(
                                         Icons.Default.Edit,
-                                        contentDescription = stringResource(R.string.history_label_edit_cd),
+                                        contentDescription = stringResource(Res.string.history_label_edit_cd),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -602,7 +554,7 @@ fun HistoryScreen(
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            stringResource(R.string.history_create_label),
+                            stringResource(Res.string.history_create_label),
                             color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
@@ -638,7 +590,7 @@ fun HistoryScreen(
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            stringResource(R.string.trash_title),
+                            stringResource(Res.string.trash_title),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
@@ -668,18 +620,18 @@ fun HistoryScreen(
                         TopAppBar(
                             title = {
                                 Text(
-                                    stringResource(R.string.history_selected_count, selectedNotes.size),
+                                    stringResource(Res.string.history_selected_count, selectedNotes.size),
                                     fontWeight = FontWeight.Bold
                                 )
                             },
                             navigationIcon = {
                                 BouncyIconButton(onClick = { selectionMode = false; selectedNotes = emptySet() }) {
-                                    Icon(Icons.Default.Close, stringResource(R.string.common_cancel))
+                                    Icon(Icons.Default.Close, stringResource(Res.string.common_cancel))
                                 }
                             },
                             actions = {
                                 BouncyIconButton(onClick = { showSelectionMenu = true }) {
-                                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.common_options_cd))
+                                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.common_options_cd))
                                 }
 
                                 SelectionDropdownMenu(
@@ -708,18 +660,17 @@ fun HistoryScreen(
                                         val noteToShare = noteId?.let { id -> notesById[id] }
                                         if (noteToShare != null) {
                                             coroutineScope.launch {
-                                                snackbarHostState.showSnackbar(context.getString(R.string.snackbar_generating_binot))
-                                                val uri = ImportExportHelper.exportNoteToBinot(context, noteToShare, labelColors)
-                                                if (uri != null) {
-                                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                                        type = "application/zip"
-                                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                                        putExtra(Intent.EXTRA_TEXT, context.getString(R.string.share_text_binot, noteToShare.title))
-                                                        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                                    }
-                                                    context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.share_chooser_title)))
+                                                snackbarHostState.showSnackbar(getString(Res.string.snackbar_generating_binot))
+                                                val outcome = exportNoteToBinotFile(context, noteToShare, labelColors)
+                                                val shareUri = outcome.shareUri
+                                                if (shareUri != null) {
+                                                    fileSharer(
+                                                        shareUri,
+                                                        "application/zip",
+                                                        getString(Res.string.share_text_binot, noteToShare.title)
+                                                    )
                                                 } else {
-                                                    snackbarHostState.showSnackbar(context.getString(R.string.snackbar_generate_failed))
+                                                    snackbarHostState.showSnackbar(getString(Res.string.snackbar_generate_failed))
                                                 }
                                             }
                                         }
@@ -752,7 +703,7 @@ fun HistoryScreen(
                             isGridView = isGridView,
                             onToggleViewClick = {
                                 isGridView = !isGridView
-                                sharedPreferences.edit().putBoolean("is_grid_view", isGridView).apply()
+                                gridPref.set(isGridView)
                             },
                             modifier = Modifier.animateEnterExit(
                                 enter = scaleIn(initialScale = 0.9f, animationSpec = tween(300)) + fadeIn(tween(300)),
@@ -819,7 +770,7 @@ fun HistoryScreen(
                                 modifier = Modifier.padding(horizontal = if (isFabExpanded) 20.dp else 16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Audiotrack, contentDescription = stringResource(R.string.history_fab_import))
+                                Icon(Icons.Default.Audiotrack, contentDescription = stringResource(Res.string.history_fab_import))
                                 AnimatedVisibility(
                                     visible = isFabExpanded,
                                     enter = expandHorizontally(expandFrom = Alignment.Start, animationSpec = spring()) + fadeIn(animationSpec = spring()),
@@ -827,7 +778,7 @@ fun HistoryScreen(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Spacer(modifier = Modifier.width(10.dp))
-                                        Text(stringResource(R.string.history_fab_import), style = MaterialTheme.typography.labelLarge)
+                                        Text(stringResource(Res.string.history_fab_import), style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
                             }
@@ -840,20 +791,7 @@ fun HistoryScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .dragAndDropTarget(
-                        shouldStartDragAndDrop = { event ->
-                            val types = event.mimeTypes()
-                            types.isEmpty() ||
-                            types.any { mimeType ->
-                                mimeType.startsWith("audio/") ||
-                                mimeType == "application/zip" ||
-                                mimeType == "application/octet-stream" ||
-                                mimeType.startsWith("application/") ||
-                                mimeType == "*/*"
-                            }
-                        },
-                        target = dragAndDropCallback
-                    )
+                    .then(dropModifier)
             ) {
                 val isFiltered = searchQuery.isNotEmpty() || selectedLabels.isNotEmpty()
 
@@ -861,15 +799,15 @@ fun HistoryScreen(
                     if (isFiltered) {
                         HistoryEmptyState(
                             icon = Icons.Default.Search,
-                            title = stringResource(R.string.history_no_results_title),
-                            subtitle = stringResource(R.string.history_no_results_subtitle),
+                            title = stringResource(Res.string.history_no_results_title),
+                            subtitle = stringResource(Res.string.history_no_results_subtitle),
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
                         HistoryEmptyState(
                             icon = Icons.Default.Audiotrack,
-                            title = stringResource(R.string.history_empty_title),
-                            subtitle = stringResource(R.string.history_empty_subtitle),
+                            title = stringResource(Res.string.history_empty_title),
+                            subtitle = stringResource(Res.string.history_empty_subtitle),
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -899,8 +837,8 @@ fun HistoryScreen(
                                         )
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            text = context.resources.getQuantityString(
-                                                R.plurals.history_results_count,
+                                            text = pluralStringResource(
+                                                Res.plurals.history_results_count,
                                                 resultCount,
                                                 resultCount
                                             ),
@@ -933,7 +871,7 @@ fun HistoryScreen(
                                     item(span = StaggeredGridItemSpan.FullLine) {
                                         HistorySectionChip(
                                             icon = Icons.Default.PushPin,
-                                            title = stringResource(R.string.history_section_pinned),
+                                            title = stringResource(Res.string.history_section_pinned),
                                             count = pinnedNotes.size,
                                             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
                                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -969,7 +907,7 @@ fun HistoryScreen(
                                     item(span = StaggeredGridItemSpan.FullLine) {
                                         HistorySectionChip(
                                             icon = Icons.Default.History,
-                                            title = stringResource(R.string.history_section_collection),
+                                            title = stringResource(Res.string.history_section_collection),
                                             count = unpinnedNotes.size,
                                             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
                                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -1035,13 +973,13 @@ fun HistoryScreen(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                stringResource(R.string.history_drop_to_import),
+                                stringResource(Res.string.history_drop_to_import),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                stringResource(R.string.history_drop_subtitle),
+                                stringResource(Res.string.history_drop_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                             )
@@ -1053,17 +991,17 @@ fun HistoryScreen(
     }
 
     if (showNativePickerSheet) {
-        com.obinot.app.ui.components.ObinotFilePickerSheet(
+        PlatformFilePickerSheetHost(
             onDismiss = { showNativePickerSheet = false },
             onFileSelected = { uri ->
                 showNativePickerSheet = false
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(context.getString(R.string.snackbar_importing))
+                    snackbarHostState.showSnackbar(getString(Res.string.snackbar_importing))
                     val newId = onImportFile(uri)
                     if (newId != null) {
                         onNoteClick(newId)
                     } else {
-                        snackbarHostState.showSnackbar(context.getString(R.string.snackbar_import_failed))
+                        snackbarHostState.showSnackbar(getString(Res.string.snackbar_import_failed))
                     }
                 }
             }
@@ -1073,17 +1011,17 @@ fun HistoryScreen(
     if (showNewLabelDialog) {
         AlertDialog(
             onDismissRequest = { showNewLabelDialog = false },
-            title = { Text(stringResource(R.string.history_create_label)) },
+            title = { Text(stringResource(Res.string.history_create_label)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     OutlinedTextField(
                         value = newLabelInput,
                         onValueChange = { newLabelInput = it },
-                        label = { Text(stringResource(R.string.history_label_name)) },
+                        label = { Text(stringResource(Res.string.history_label_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text(stringResource(R.string.history_label_color), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(Res.string.history_label_color), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     LabelColorPicker(
                         selectedHex = newLabelColor,
                         onSelect = { newLabelColor = it }
@@ -1100,11 +1038,11 @@ fun HistoryScreen(
                             newLabelColor = LabelEntity.DEFAULT_COLOR
                         }
                     }
-                ) { Text(stringResource(R.string.history_create)) }
+                ) { Text(stringResource(Res.string.history_create)) }
             },
             dismissButton = {
                 TextButton(onClick = { showNewLabelDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
+                    Text(stringResource(Res.string.common_cancel))
                 }
             }
         )
@@ -1113,17 +1051,17 @@ fun HistoryScreen(
     if (labelBeingManaged != null) {
         AlertDialog(
             onDismissRequest = { labelBeingManaged = null },
-            title = { Text(stringResource(R.string.history_edit_label)) },
+            title = { Text(stringResource(Res.string.history_edit_label)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     OutlinedTextField(
                         value = renameLabelInput,
                         onValueChange = { renameLabelInput = it },
-                        label = { Text(stringResource(R.string.history_label_name)) },
+                        label = { Text(stringResource(Res.string.history_label_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text(stringResource(R.string.history_label_color), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(Res.string.history_label_color), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     LabelColorPicker(
                         selectedHex = renameLabelColor,
                         onSelect = { renameLabelColor = it }
@@ -1138,7 +1076,7 @@ fun HistoryScreen(
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.history_delete_label))
+                        Text(stringResource(Res.string.history_delete_label))
                     }
                 }
             },
@@ -1156,10 +1094,10 @@ fun HistoryScreen(
                         }
                         labelBeingManaged = null
                     }
-                ) { Text(stringResource(R.string.history_save)) }
+                ) { Text(stringResource(Res.string.history_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { labelBeingManaged = null }) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = { labelBeingManaged = null }) { Text(stringResource(Res.string.common_cancel)) }
             }
         )
     }
@@ -1167,25 +1105,30 @@ fun HistoryScreen(
     if (showDeleteMultipleLabelsDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteMultipleLabelsDialog = false },
-            title = { Text(stringResource(R.string.history_delete_labels_title)) },
-            text = { Text(stringResource(R.string.history_delete_labels_body, selectedLabels.size)) },
+            title = { Text(stringResource(Res.string.history_delete_labels_title)) },
+            text = { Text(stringResource(Res.string.history_delete_labels_body, selectedLabels.size)) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteMultipleLabels(selectedLabels)
                     showDeleteMultipleLabelsDialog = false
-                }) { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(Res.string.common_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteMultipleLabelsDialog = false }) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = { showDeleteMultipleLabelsDialog = false }) { Text(stringResource(Res.string.common_cancel)) }
             }
         )
     }
 
     if (showDeleteDialog) {
+        val deleteNotesMsg = pluralStringResource(
+            Res.plurals.notes_moved_to_trash,
+            selectedNotes.size,
+            selectedNotes.size
+        )
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text(stringResource(R.string.history_delete_notes_title)) },
-            text = { Text(stringResource(R.string.history_delete_notes_body, selectedNotes.size)) },
+            title = { Text(stringResource(Res.string.history_delete_notes_title)) },
+            text = { Text(stringResource(Res.string.history_delete_notes_body, selectedNotes.size)) },
             confirmButton = {
                 TextButton(onClick = {
                     val idsToDelete = selectedNotes
@@ -1194,14 +1137,10 @@ fun HistoryScreen(
                     selectionMode = false
                     selectedNotes = emptySet()
                     coroutineScope.launch {
-                        val msg = context.resources.getQuantityString(
-                            R.plurals.notes_moved_to_trash,
-                            idsToDelete.size,
-                            idsToDelete.size
-                        )
+                        val msg = deleteNotesMsg
                         val result = snackbarHostState.showSnackbar(
                             message = msg,
-                            actionLabel = context.getString(R.string.common_undo),
+                            actionLabel = getString(Res.string.common_undo),
                             duration = SnackbarDuration.Short
                         )
                         if (result == SnackbarResult.ActionPerformed) {
@@ -1210,10 +1149,10 @@ fun HistoryScreen(
                             viewModel.clearRecentlyDeleted()
                         }
                     }
-                }) { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(Res.string.common_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(Res.string.common_cancel)) }
             }
         )
     }
@@ -1253,7 +1192,7 @@ fun HistoryScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Default.NewReleases,
-                                contentDescription = stringResource(R.string.update_icon_cd),
+                                contentDescription = stringResource(Res.string.update_icon_cd),
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -1262,7 +1201,7 @@ fun HistoryScreen(
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            stringResource(R.string.update_available_title),
+                            stringResource(Res.string.update_available_title),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold
@@ -1287,7 +1226,7 @@ fun HistoryScreen(
                             if (releaseDate != null) {
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = stringResource(R.string.update_released_on, releaseDate),
+                                    text = stringResource(Res.string.update_released_on, releaseDate),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1297,7 +1236,7 @@ fun HistoryScreen(
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    stringResource(R.string.update_changelog_title),
+                    stringResource(Res.string.update_changelog_title),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold
@@ -1319,7 +1258,7 @@ fun HistoryScreen(
                 ) {
                     MarkdownText(
                         text = latestRelease!!.body?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.update_default_body),
+                            ?: stringResource(Res.string.update_default_body),
                         scrollState = updateScrollState,
                         highlightsInfo = null,
                         onSavedHighlightClick = { _, _, _, _, _ -> },
@@ -1336,24 +1275,24 @@ fun HistoryScreen(
                 BouncyButton(
                     onClick = {
                         val apkUrl = latestRelease!!.assets?.firstOrNull()?.browser_download_url ?: latestRelease!!.html_url
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)))
+                        openUrl(apkUrl)
                         viewModel.dismissUpdateNotification()
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp)
-                ) { Text(stringResource(R.string.update_download_button)) }
+                ) { Text(stringResource(Res.string.update_download_button)) }
                 Spacer(modifier = Modifier.height(10.dp))
                 BouncyOutlinedButton(
                     onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestRelease!!.html_url)))
+                        openUrl(latestRelease!!.html_url)
                         viewModel.dismissUpdateNotification()
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp)
-                ) { Text(stringResource(R.string.update_view_github)) }
+                ) { Text(stringResource(Res.string.update_view_github)) }
                 Spacer(modifier = Modifier.height(10.dp))
                 BouncyOutlinedButton(
                     onClick = { viewModel.dismissUpdateNotification() },
                     modifier = Modifier.fillMaxWidth().height(50.dp)
-                ) { Text(stringResource(R.string.update_later)) }
+                ) { Text(stringResource(Res.string.update_later)) }
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
@@ -1363,15 +1302,8 @@ fun HistoryScreen(
 /** Formats GitHub's ISO-8601 `published_at` into a short local date, or null if unavailable. */
 private fun formatReleaseDate(isoDate: String?): String? {
     if (isoDate.isNullOrBlank()) return null
-    return try {
-        val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
-            timeZone = java.util.TimeZone.getTimeZone("UTC")
-        }
-        val parsed = parser.parse(isoDate) ?: return null
-        java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).format(parsed)
-    } catch (_: Exception) {
-        isoDate.take(10).takeIf { it.isNotBlank() }
-    }
+    val millis = parseIsoUtcMillis(isoDate) ?: return isoDate.take(10).takeIf { it.isNotBlank() }
+    return formatMillis(millis, "MMM d, yyyy")
 }
 
 // ============================================================
@@ -1568,29 +1500,29 @@ private fun SelectionDropdownMenu(
         onDismissRequest = onDismissRequest
     ) {
         DropdownMenuItem(
-            text = { Text(stringResource(R.string.select_all)) },
+            text = { Text(stringResource(Res.string.select_all)) },
             leadingIcon = { Icon(Icons.Default.SelectAll, contentDescription = null) },
             onClick = onSelectAll
         )
         DropdownMenuItem(
-            text = { Text(if (isAllPinned) stringResource(R.string.unpin) else stringResource(R.string.pin)) },
+            text = { Text(if (isAllPinned) stringResource(Res.string.unpin) else stringResource(Res.string.pin)) },
             leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
             onClick = onTogglePin
         )
         DropdownMenuItem(
-            text = { Text(stringResource(R.string.clone)) },
+            text = { Text(stringResource(Res.string.clone)) },
             leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
             onClick = onClone
         )
         if (selectedCount == 1) {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.share)) },
+                text = { Text(stringResource(Res.string.share)) },
                 leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                 onClick = onShare
             )
         }
         DropdownMenuItem(
-            text = { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) },
+            text = { Text(stringResource(Res.string.common_delete), color = MaterialTheme.colorScheme.error) },
             leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             onClick = onDelete
         )
@@ -1616,7 +1548,7 @@ private fun LabelColorPicker(
             val color = if (dynamic) {
                 MaterialTheme.colorScheme.secondaryContainer
             } else {
-                try { Color(AndroidColor.parseColor(hex)) } catch (e: Exception) { Color.Gray }
+                parseHexColor(hex) ?: Color.Gray
             }
             val isSelected = if (dynamic) isDynamicLabelColor(selectedHex)
                              else selectedHex.equals(hex, ignoreCase = true)
@@ -1636,7 +1568,7 @@ private fun LabelColorPicker(
                 if (isSelected) {
                     Icon(
                         Icons.Default.Check,
-                        contentDescription = stringResource(R.string.common_selected_cd),
+                        contentDescription = stringResource(Res.string.common_selected_cd),
                         tint = if (color.luminance() > 0.5f) Color(0xFF1A1A1A) else Color.White,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1669,7 +1601,7 @@ fun DismissibleNoteCard(
     onSelect: () -> Unit,
     onLongSelect: () -> Unit
 ) {
-    val context = LocalContext.current
+    val context = rememberPlatformContext()
     val density = LocalDensity.current
     val maxOffsetPx = with(density) { 300.dp.toPx() }
     val thresholdPx = with(density) { 130.dp.toPx() }
@@ -1738,7 +1670,7 @@ fun DismissibleNoteCard(
             if (isActive && dragProgress > 0.03f) {
                 Icon(
                     Icons.Default.Delete,
-                    contentDescription = stringResource(R.string.common_delete),
+                    contentDescription = stringResource(Res.string.common_delete),
                     tint = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier
                         .size(48.dp)
@@ -1797,8 +1729,8 @@ fun DismissibleNoteCard(
                                     viewModel.deleteMultiple(setOf(note.id))
                                     parentScope.launch {
                                         val result = snackbarHostState.showSnackbar(
-                                            message = context.getString(R.string.snackbar_note_moved_to_trash),
-                                            actionLabel = context.getString(R.string.common_undo),
+                                            message = getString(Res.string.snackbar_note_moved_to_trash),
+                                            actionLabel = getString(Res.string.common_undo),
                                             duration = SnackbarDuration.Short
                                         )
                                         if (result == SnackbarResult.ActionPerformed) {
@@ -1885,7 +1817,7 @@ fun MorphingSearchBar(
             exit = shrinkHorizontally(animationSpec = spring()) + fadeOut(animationSpec = spring())
         ) {
             BouncyIconButton(onClick = onMenuClick) {
-                Icon(Icons.Default.Menu, stringResource(R.string.history_menu_cd), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Default.Menu, stringResource(Res.string.history_menu_cd), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -1901,12 +1833,12 @@ fun MorphingSearchBar(
                     .padding(start = 16.dp, end = 16.dp, top = innerTopPadding, bottom = 12.dp)
                     .defaultMinSize(minHeight = 48.dp)
             ) {
-                Icon(Icons.Default.Search, stringResource(R.string.common_search), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Default.Search, stringResource(Res.string.common_search), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.width(12.dp))
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         Text(
-                            stringResource(R.string.history_search_placeholder),
+                            stringResource(Res.string.history_search_placeholder),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         )
                     }
@@ -1922,7 +1854,7 @@ fun MorphingSearchBar(
                 if (isFocused || query.isNotEmpty()) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.history_close_cd),
+                        contentDescription = stringResource(Res.string.history_close_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.clickable { onQueryChange(""); onClearFocus() }
                     )
@@ -1938,7 +1870,7 @@ fun MorphingSearchBar(
             BouncyIconButton(onClick = onToggleViewClick) {
                 Icon(
                     imageVector = if (isGridView) Icons.Outlined.ViewAgenda else Icons.Outlined.GridView,
-                    contentDescription = stringResource(R.string.history_toggle_view_cd),
+                    contentDescription = stringResource(Res.string.history_toggle_view_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1962,8 +1894,7 @@ fun NoteCard(
     onClick: () -> Unit = {},
     onLabelClick: (String) -> Unit = {}
 ) {
-    val formatter = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
-    val formattedTimestamp = remember(note.timestamp) { formatter.format(Date(note.timestamp)) }
+    val formattedTimestamp = remember(note.timestamp) { formatMillis(note.timestamp, "dd MMM, HH:mm") }
     val parsedLabels = remember(note.label) {
         note.label?.split("|")?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
     }
@@ -2115,7 +2046,7 @@ fun NoteCard(
             } else {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = stringResource(R.string.history_waiting_ai),
+                    text = stringResource(Res.string.history_waiting_ai),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                     modifier = Modifier.weight(1f, fill = false)

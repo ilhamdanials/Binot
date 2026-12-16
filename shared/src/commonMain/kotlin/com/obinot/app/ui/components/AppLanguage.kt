@@ -1,9 +1,9 @@
 package com.obinot.app.ui.components
 
-import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import com.obinot.core.R
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import com.obinot.app.resources.Res
 
 /**
  * Idiomas soportados por la app (per-app locale). El código "device" sigue el
@@ -21,31 +21,31 @@ import com.obinot.core.R
  */
 enum class AppLanguage(
     val code: String,
-    @StringRes val localizedNameRes: Int,
+    val localizedNameRes: StringResource,
     val nativeName: String,
     val flagEmoji: String
 ) {
     DEVICE(
         code = "device",
-        localizedNameRes = R.string.settings_language_device,
+        localizedNameRes = Res.string.settings_language_device,
         nativeName = "",
         flagEmoji = ""
     ),
     ENGLISH(
         code = "en",
-        localizedNameRes = R.string.language_name_english,
+        localizedNameRes = Res.string.language_name_english,
         nativeName = "English",
         flagEmoji = "🇬🇧"
     ),
     SPANISH(
         code = "es",
-        localizedNameRes = R.string.language_name_spanish,
+        localizedNameRes = Res.string.language_name_spanish,
         nativeName = "Español",
         flagEmoji = "🇦🇷"
     ),
     GERMAN(
         code = "de",
-        localizedNameRes = R.string.language_name_german,
+        localizedNameRes = Res.string.language_name_german,
         nativeName = "Deutsch",
         flagEmoji = "🇩🇪"
     );

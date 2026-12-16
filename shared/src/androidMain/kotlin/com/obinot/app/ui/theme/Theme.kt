@@ -27,31 +27,8 @@ private val ExpressiveShapes = Shapes(
     extraLarge = RoundedCornerShape(48.dp)
 )
 
-/**
- * Estilos de color disponibles. Cada uno genera una paleta distinta desde el mismo seed.
- *
- * - TONAL_SPOT: el default de Material 3, equilibrado.
- * - VIBRANT: colores más saturados y vivos.
- * - EXPRESSIVE: paleta expresiva de M3, con más contraste.
- * - FRUIT_SALAD: alta variedad de tonos, tres familias cromáticas distintas.
- * - NEUTRAL: paleta casi monocromática, minimalista.
- * - FIDELITY: mantiene fidelidad al color semilla, útil con wallpaper colors.
- * - MONOCHROME: solo grises, sin color.
- * - DUO_MODE: blanco y negro cómodo con acentos y etiquetas a color (default).
- */
-enum class ColorStyle(val label: String) {
-    TONAL_SPOT("Tonal Spot"),
-    VIBRANT("Vibrant"),
-    EXPRESSIVE("Expressive"),
-    FRUIT_SALAD("Fruit Salad"),
-    NEUTRAL("Neutral"),
-    FIDELITY("Fidelity"),
-    MONOCHROME("Monochrome"),
-    DUO_MODE("Duo Mode")
-}
-
-/** true cuando la composición actual usa Duo Mode (para preservar colores de labels, acentos, etc.). */
-val LocalIsDuoMode = compositionLocalOf { false }
+// ColorStyle and LocalIsDuoMode now live in commonMain (ThemeTokens.kt) so shared
+// Compose screens can use them; import them from the same package.
 
 /**
  * Duo Mode light: fondos blanco / off-white, texto e interacciones negro tinta,

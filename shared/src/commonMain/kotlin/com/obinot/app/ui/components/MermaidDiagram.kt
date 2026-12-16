@@ -36,22 +36,21 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
-import com.obinot.core.R
 import com.obinot.app.ui.theme.LocalIsDuoMode
+import com.obinot.app.resources.Res
+import org.jetbrains.compose.resources.stringResource
 import com.obinot.core.DiagramColors
 import com.obinot.core.DiagramRenderer
 import com.obinot.core.DiagramResult
-import java.util.Locale
 
 /** Altura fija de la vista previa: evita saltos de layout mientras Coil decodifica. */
 private val DIAGRAM_PREVIEW_HEIGHT = 220.dp
@@ -71,7 +70,7 @@ fun MermaidDiagram(
     modifier: Modifier = Modifier
 ) {
     if (mermaidContent.isBlank()) return
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val scheme = MaterialTheme.colorScheme
     val isDuoMode = LocalIsDuoMode.current
 
@@ -142,7 +141,7 @@ fun MermaidDiagram(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = stringResource(R.string.diagram_render_error),
+                                    text = stringResource(Res.string.diagram_render_error),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = scheme.onSurfaceVariant
                                 )
@@ -162,7 +161,7 @@ fun MermaidDiagram(
                     ) {
                         Icon(
                             Icons.Default.Fullscreen,
-                            contentDescription = stringResource(R.string.diagram_expand),
+                            contentDescription = stringResource(Res.string.diagram_expand),
                             tint = scheme.onSurfaceVariant
                         )
                     }
@@ -183,7 +182,7 @@ private fun DiagramFullscreenDialog(
     svg: String,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val svgBuffer = remember(svg) { svgByteBuffer(svg) }
     val request = remember(svgBuffer, context) {
         ImageRequest.Builder(context).data(svgBuffer).build()
@@ -215,7 +214,7 @@ private fun DiagramFullscreenDialog(
         ) {
             AsyncImage(
                 model = request,
-                contentDescription = stringResource(R.string.diagram_expand),
+                contentDescription = stringResource(Res.string.diagram_expand),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
@@ -235,7 +234,7 @@ private fun DiagramFullscreenDialog(
             ) {
                 Icon(
                     Icons.Default.Close,
-                    contentDescription = stringResource(R.string.diagram_close),
+                    contentDescription = stringResource(Res.string.diagram_close),
                     tint = MaterialTheme.colorScheme.onBackground
                 )
             }
@@ -262,6 +261,8 @@ private fun DiagramErrorCard(message: String, modifier: Modifier = Modifier) {
     }
 }
 
-private fun Color.toHexString(): String =
-    String.format(Locale.US, "#%06X", 0xFFFFFF and toArgb())
+private fun Color.toHexString(): String {
+    val rgb = 0xFFFFFF and toArgb()
+    return "#" + rgb.toString(16).uppercase().padStart(6, '0')
+}
 

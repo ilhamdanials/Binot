@@ -1,6 +1,5 @@
 package com.obinot.app.ui.theme
 
-import android.graphics.Color as AndroidColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -34,11 +33,8 @@ fun resolveLabelColors(hex: String?, selected: Boolean = false): Pair<Color, Col
         }
         return MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
     }
-    val parsed = try {
-        Color(AndroidColor.parseColor(hex))
-    } catch (e: Exception) {
-        return MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-    }
+    val parsed = parseHexColor(hex)
+        ?: return MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
     val content = if (parsed.luminance() > 0.5f) Color(0xFF1A1A1A) else Color.White
     return parsed to content
 }

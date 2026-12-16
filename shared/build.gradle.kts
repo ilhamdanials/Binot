@@ -61,6 +61,11 @@ kotlin {
             implementation(compose.material3)
             implementation(compose.ui)
             implementation(compose.components.resources)
+            // material/material3 no longer depend on material-icons-core since CMP 1.7;
+            // needed in commonMain for shared screens that use Icons.Filled.*.
+            implementation(libs.compose.material.icons.core)
+            implementation(libs.compose.material.icons.extended)
+            implementation(libs.compose.ui.backhandler)
             implementation(libs.haze)
             implementation(libs.haze.blur)
             implementation(libs.coil3.compose)
@@ -97,6 +102,9 @@ kotlin {
             implementation(libs.androidx.navigation.compose)
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.okhttp)
+            // MaterialKolor's DynamicMaterialExpressiveTheme is only used by BinotTheme
+            // (ui/theme/Theme.kt), which stays in androidMain because it relies on
+            // Material3 Expressive APIs that are internal in Compose Multiplatform.
             implementation(libs.material.kolor)
             implementation(libs.ratex.android)
             implementation(libs.ktor.client.okhttp)

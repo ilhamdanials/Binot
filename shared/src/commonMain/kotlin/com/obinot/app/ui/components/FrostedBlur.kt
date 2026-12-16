@@ -1,6 +1,5 @@
 package com.obinot.app.ui.components
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +44,8 @@ import dev.chrisbanes.haze.rememberHazeState
  */
 val LocalBlurEnabled = compositionLocalOf { true }
 
-val isLiveBlurSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+// Haze draws a translucent scrim fallback on Android < 12, so no SDK check is needed here.
+val isLiveBlurSupported: Boolean get() = true
 
 /** Estado Haze del contenido que queda detrás de las superficies esmeriladas. */
 typealias FrostedBackdrop = HazeState

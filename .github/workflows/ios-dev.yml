@@ -31,8 +31,9 @@ jobs:
         # All live standard Apple Silicon macOS labels (macOS 14 was retired 2026-11-02).
         # Intel labels are intentionally excluded: Compose Multiplatform 1.13 has no
         # iosX64 artifacts and x64 hosts cannot run iosSimulatorArm64Test.
+        # `xcode-27` (macOS 27 preview) is excluded too: preview image, not needed here.
         # Legs run in parallel: whichever runner is available first starts building.
-        os: [macos-latest, macos-15, macos-26, xcode-27]
+        os: [macos-latest, macos-15, macos-26]
     steps:
       - name: Checkout source
         uses: actions/checkout@v6

@@ -25,14 +25,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.obinot.core.R
+import com.obinot.app.resources.Res
 
 /**
  * Sheet para editar el summary (el texto procesado por la IA) como Markdown
@@ -81,7 +81,7 @@ fun SummaryEditorSheet(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.summary_editor_title),
+                    text = stringResource(Res.string.summary_editor_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -94,8 +94,8 @@ fun SummaryEditorSheet(
                     Icon(
                         imageVector = if (isPreview) Icons.Default.Edit else Icons.Default.Visibility,
                         contentDescription = stringResource(
-                            if (isPreview) R.string.summary_editor_edit
-                            else R.string.summary_editor_preview
+                            if (isPreview) Res.string.summary_editor_edit
+                            else Res.string.summary_editor_preview
                         ),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -107,7 +107,7 @@ fun SummaryEditorSheet(
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.summary_editor_save))
+                    Text(stringResource(Res.string.summary_editor_save))
                 }
             }
 
@@ -137,7 +137,7 @@ fun SummaryEditorSheet(
                 ) {
                     if (value.text.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.summary_editor_placeholder),
+                            text = stringResource(Res.string.summary_editor_placeholder),
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontFamily = FontFamily.Monospace,
                                 lineHeight = 22.sp

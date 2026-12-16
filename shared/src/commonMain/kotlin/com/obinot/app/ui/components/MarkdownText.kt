@@ -1,6 +1,5 @@
 package com.obinot.app.ui.components
 
-import android.view.ViewGroup
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -46,7 +45,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.LinkAnnotation
@@ -66,14 +64,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.obinot.app.ui.theme.DuoCoralDark
 import com.obinot.app.ui.theme.DuoCoralLight
 import com.obinot.app.ui.theme.LocalIsDuoMode
-import io.ratex.RaTeXView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 
 // ============================================================
 // Data types
@@ -159,84 +154,6 @@ private fun resolveRectToPosition(
     }
     if (bestStart == -1) return null
     return Triple(lineIndex, bestStart, bestStart + selectedText.length)
-}
-
-// ============================================================
-// Shimmer placeholder
-// ============================================================
-
-@Composable
-fun ShimmerBox(modifier: Modifier = Modifier) {
-    val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
-    // Se lee dentro de drawBehind: anima solo la fase de dibujo sin
-    // recomponer el árbol de Compose en cada frame.
-    val offsetXState = infiniteTransition.animateFloat(
-        initialValue = -1000f,
-        targetValue = 2000f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "shimmer_offset"
-    )
-
-    val color1 = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-    val color2 = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .drawBehind {
-                val offsetX = offsetXState.value
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(color1, color2, color1),
-                        start = Offset(offsetX, 0f),
-                        end = Offset(offsetX + 400f, 400f)
-                    )
-                )
-            }
-    )
-}
-
-// ============================================================
-// RaTeX block math view
-// ============================================================
-
-@Composable
-fun RaTeXBlockView(
-    latex: String,
-    textColor: Color,
-    fontSizeDp: Float,
-    onCopy: (String) -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    AndroidView(
-        modifier = modifier
-            .fillMaxWidth()
-            .pointerInput(latex) {
-                detectTapGestures(
-                    onLongPress = { onCopy(latex) }
-                )
-            },
-        factory = { ctx ->
-            RaTeXView(ctx).apply {
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-                displayMode = true
-                fontSize = fontSizeDp
-                this.latex = latex
-                color = textColor.toArgb()
-            }
-        },
-        update = { view ->
-            view.fontSize = fontSizeDp
-            view.latex = latex
-            view.color = textColor.toArgb()
-        }
-    )
 }
 
 // ============================================================
@@ -514,7 +431,6 @@ fun MarkdownText(
     footer: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
 
     val lines = remember(text) { text.split("\n") }
@@ -533,29 +449,7 @@ fun MarkdownText(
     }
     val markdownItems = parsedItemsState.value
 
-    val savedHighlights = remember(highlightsInfo) {
-        val list = mutableListOf<HighlightItem>()
-        if (!highlightsInfo.isNullOrBlank() && highlightsInfo != "[]") {
-            try {
-                val array = JSONArray(highlightsInfo)
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    list.add(
-                        HighlightItem(
-                            text = obj.getString("text"),
-                            note = obj.getString("note"),
-                            line = obj.optInt("line", -1),
-                            start = obj.optInt("start", -1),
-                            end = obj.optInt("end", -1)
-                        )
-                    )
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-        list
-    }
+    val savedHighlights = remember(highlightsInfo) { parseHighlights(highlightsInfo) }
 
     val isDuoMode = LocalIsDuoMode.current
     val isLightScheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
@@ -605,7 +499,7 @@ fun MarkdownText(
                             .removePrefix("$$").removeSuffix("$$")
                             .removePrefix("\\[").removeSuffix("\\]")
                             .trim()
-                        RaTeXBlockView(
+                        RaTeXBlockMath(
                             latex = latexContent,
                             textColor = MaterialTheme.colorScheme.onBackground,
                             fontSizeDp = 18f,
@@ -1271,7 +1165,7 @@ private fun InlineMathMarkdownLine(
                             placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
                         )
                     ) { _ ->
-                        RaTeXInlineView(
+                        RaTeXInlineMath(
                             latex = seg.text,
                             textColor = textColor,
                             fontSizeDp = 18f
@@ -1383,57 +1277,4 @@ private fun InlineMathMarkdownLine(
             },
         onTextLayout = { textLayoutResult = it }
     )
-}
-
-/**
- * RaTeX inline view con auto-sizing y centrado vertical.
- *
- * El AndroidView SIEMPRE se crea (si no, el onGloballyPositioned nunca
- * dispara y la fórmula queda invisible). La primera pasada se mide con
- * wrapContentSize (tamaño natural del RaTeXView), y una vez medido, se
- * le fija ese tamaño exacto y se centra dentro del Placeholder.
- */
-@Composable
-private fun RaTeXInlineView(
-    latex: String,
-    textColor: Color,
-    fontSizeDp: Float
-) {
-    var measuredSize by remember(latex) { mutableStateOf(IntSize.Zero) }
-    val density = LocalDensity.current
-
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        val sizeModifier = if (measuredSize == IntSize.Zero) {
-            Modifier
-        } else {
-            Modifier.size(
-                width = with(density) { measuredSize.width.toDp() },
-                height = with(density) { measuredSize.height.toDp() }
-            )
-        }
-
-        AndroidView(
-            modifier = sizeModifier.onGloballyPositioned { coords ->
-                val size = coords.size
-                if (size.width > 0 && size.height > 0 && size != measuredSize) {
-                    measuredSize = size
-                }
-            },
-            factory = { ctx ->
-                RaTeXView(ctx).apply {
-                    displayMode = false
-                    this.fontSize = fontSizeDp
-                    this.latex = latex
-                    color = textColor.toArgb()
-                }
-            },
-            update = { view ->
-                view.latex = latex
-                view.color = textColor.toArgb()
-            }
-        )
-    }
 }

@@ -1,6 +1,5 @@
 package com.obinot.app.ui.components
 
-import java.util.Calendar
 import kotlin.random.Random
 
 /**
@@ -40,14 +39,14 @@ object Greetings {
     private const val GTA_YEAR = 2026
 
     private fun specialKey(year: Int, month: Int, day: Int): String? = when {
-        year == GTA_YEAR && month == Calendar.NOVEMBER && day == 18 -> GTA_EVE
-        year == GTA_YEAR && month == Calendar.NOVEMBER && day == 19 -> GTA_DAY
-        month == Calendar.DECEMBER && day == 24 -> "xmas_eve"
-        month == Calendar.DECEMBER && day == 25 -> "xmas"
-        month == Calendar.DECEMBER && day == 31 -> "nye"
-        month == Calendar.JANUARY && day == 1 -> "new_year"
-        month == Calendar.OCTOBER && day == 31 -> "halloween"
-        month == Calendar.FEBRUARY && day == 14 -> "valentines"
+        year == GTA_YEAR && month == 10 && day == 18 -> GTA_EVE
+        year == GTA_YEAR && month == 10 && day == 19 -> GTA_DAY
+        month == 11 && day == 24 -> "xmas_eve"
+        month == 11 && day == 25 -> "xmas"
+        month == 11 && day == 31 -> "nye"
+        month == 0 && day == 1 -> "new_year"
+        month == 9 && day == 31 -> "halloween"
+        month == 1 && day == 14 -> "valentines"
         else -> null
     }
 

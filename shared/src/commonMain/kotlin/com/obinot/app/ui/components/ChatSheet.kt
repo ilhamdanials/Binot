@@ -42,12 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.obinot.core.R
+import com.obinot.app.resources.Res
 import com.obinot.app.viewmodel.ChatMessage
 import com.obinot.app.viewmodel.ResultViewModel
 import kotlinx.coroutines.launch
@@ -106,7 +106,7 @@ fun ChatSheet(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = stringResource(R.string.chat_title),
+                    text = stringResource(Res.string.chat_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -119,7 +119,7 @@ fun ChatSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteSweep,
-                            contentDescription = stringResource(R.string.chat_clear_cd),
+                            contentDescription = stringResource(Res.string.chat_clear_cd),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -136,7 +136,7 @@ fun ChatSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = stringResource(R.string.chat_empty_state),
+                            text = stringResource(Res.string.chat_empty_state),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -170,7 +170,7 @@ fun ChatSheet(
             val atLimit = messages.size >= 40
             if (atLimit) {
                 Text(
-                    text = stringResource(R.string.chat_limit_reached),
+                    text = stringResource(Res.string.chat_limit_reached),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -197,8 +197,8 @@ fun ChatSheet(
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            title = { Text(stringResource(R.string.chat_clear_confirm_title)) },
-            text = { Text(stringResource(R.string.chat_clear_confirm_body)) },
+            title = { Text(stringResource(Res.string.chat_clear_confirm_title)) },
+            text = { Text(stringResource(Res.string.chat_clear_confirm_body)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -209,12 +209,12 @@ fun ChatSheet(
                         contentColor = MaterialTheme.colorScheme.error
                     )
                 ) {
-                    Text(stringResource(R.string.chat_clear_confirm_yes))
+                    Text(stringResource(Res.string.chat_clear_confirm_yes))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearConfirm = false }) {
-                    Text(stringResource(R.string.common_cancel))
+                    Text(stringResource(Res.string.common_cancel))
                 }
             }
         )
@@ -360,7 +360,7 @@ private fun ThinkingBubble() {
                 PhaseLoader(phase = LoadPhase.CHATTING, size = 28.dp)
                 androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.chat_thinking),
+                    text = stringResource(Res.string.chat_thinking),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = thinkingAlpha)
                 )
@@ -389,7 +389,7 @@ private fun ChatInputRow(
         ) {
             if (value.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.chat_placeholder),
+                    text = stringResource(Res.string.chat_placeholder),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                 )
@@ -417,7 +417,7 @@ private fun ChatInputRow(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Send,
-                contentDescription = stringResource(R.string.chat_send_cd),
+                contentDescription = stringResource(Res.string.chat_send_cd),
                 tint = if (canSend) MaterialTheme.colorScheme.primary
                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
             )

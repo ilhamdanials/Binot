@@ -6,3 +6,6 @@ package com.obinot.app.data
  * (Wikipedia language selection) now that both live in commonMain.
  */
 internal expect fun platformDefaultLanguage(): String
+
+/** Human-readable device language, e.g. "English" (used in the result screen). */
+expect fun platformDisplayLanguage(): String

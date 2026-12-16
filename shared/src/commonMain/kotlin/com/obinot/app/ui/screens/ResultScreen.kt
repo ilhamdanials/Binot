@@ -1,16 +1,6 @@
 package com.obinot.app.ui.screens
 
 import com.obinot.app.ui.components.FrostedModalBottomSheet
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.content.res.Configuration
-import android.graphics.Color as AndroidColor
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.PredictiveBackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -85,6 +75,21 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.backhandler.PredictiveBackHandler
+import androidx.compose.ui.text.AnnotatedString
+import com.obinot.app.data.formatMillis
+import com.obinot.app.data.platformDisplayLanguage
+import com.obinot.app.platform.PlatformAudioFilePickerSheetHost
+import com.obinot.app.platform.rememberFileCreateLauncher
+import com.obinot.app.platform.rememberFileSharer
+import com.obinot.app.platform.rememberIsLandscape
+import com.obinot.app.platform.rememberPlatformContext
+import com.obinot.app.resources.Res
+import com.obinot.app.ui.components.parseRawHighlights
+import com.obinot.core.data.AudioMarkers
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -109,15 +114,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -137,8 +139,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
-import com.obinot.core.R
-import com.obinot.app.ui.components.AudioFilePickerSheet
 import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyCapsule
 import com.obinot.app.ui.components.BouncyChip
@@ -150,13 +150,9 @@ import com.obinot.app.ui.components.NoteImagesSection
 import com.obinot.app.ui.components.SummaryEditorSheet
 import com.obinot.app.ui.components.observeBouncyPress
 import com.obinot.app.ui.theme.resolveLabelColors
-import com.obinot.app.utils.AudioRecorderManager
 import com.obinot.app.viewmodel.ResultViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -167,7 +163,8 @@ fun ResultScreen(
     sharedTransitionScope: SharedTransitionScope,
     onNavigateBack: () -> Unit
 ) {
-    val context = LocalContext.current
+    val context = rememberPlatformContext()
+    val fileSharer = rememberFileSharer()
     val note by viewModel.note.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val loadingMessage by viewModel.loadingMessage.collectAsState()
@@ -177,11 +174,10 @@ fun ResultScreen(
     val labelColors by viewModel.labelColors.collectAsState()
     val showAnalyzeChip by viewModel.showAnalyzeChip.collectAsState()
 
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = rememberIsLandscape()
 
     val hasPhoneTranscription = remember(note?.rawText) {
-        note?.rawText?.startsWith(AudioRecorderManager.PHONE_TRANSCRIPTION_MARKER) == true
+        note?.rawText?.startsWith(AudioMarkers.PHONE_TRANSCRIPTION_MARKER) == true
     }
 
     var showSidePanel by remember { mutableStateOf(false) }
@@ -286,32 +282,15 @@ fun ResultScreen(
 
     val focusManager = LocalFocusManager.current
     val clipboardManager = LocalClipboardManager.current
-    val deviceLanguage = java.util.Locale.getDefault().displayLanguage
+    val deviceLanguage = platformDisplayLanguage()
 
     var isTitleFocused by remember { mutableStateOf(false) }
     val titleFocusRequester = remember { FocusRequester() }
 
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
 
-    val exportAudioLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("audio/mp4")
-    ) { uri ->
-        uri?.let {
-            viewModel.exportAudio(context, it) { msg ->
-                coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-            }
-        }
-    }
-
-    val exportMarkdownLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/markdown")
-    ) { uri ->
-        uri?.let {
-            viewModel.exportMarkdownToUri(context, it) { _, msg ->
-                coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-            }
-        }
-    }
+    val exportAudioLauncher = rememberFileCreateLauncher("audio/mp4")
+    val exportMarkdownLauncher = rememberFileCreateLauncher("text/markdown")
 
     var showContent by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -418,12 +397,12 @@ fun ResultScreen(
             // ============ Card: Organización (Labels) ============
             SidePanelCard(
                 icon = Icons.AutoMirrored.Filled.Label,
-                title = stringResource(R.string.result_section_labels)
+                title = stringResource(Res.string.result_section_labels)
             ) {
                 val visibleLabels = allLabels.filter { it.isNotBlank() }
                 if (visibleLabels.isEmpty()) {
                     Text(
-                        text = stringResource(R.string.result_no_labels_hint),
+                        text = stringResource(Res.string.result_no_labels_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.padding(bottom = 4.dp)
@@ -464,7 +443,7 @@ fun ResultScreen(
                             Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                stringResource(R.string.result_new_label_chip),
+                                stringResource(Res.string.result_new_label_chip),
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelMedium
@@ -477,7 +456,7 @@ fun ResultScreen(
             // ============ Card: IA (Chat + acciones del summary) ============
             SidePanelCard(
                 icon = Icons.Default.AutoAwesome,
-                title = stringResource(R.string.result_section_ai)
+                title = stringResource(Res.string.result_section_ai)
             ) {
                 BouncyButton(
                     onClick = {
@@ -493,7 +472,7 @@ fun ResultScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.chat_menu_item),
+                        text = stringResource(Res.string.chat_menu_item),
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -520,7 +499,7 @@ fun ResultScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                stringResource(R.string.result_edit_summary),
+                                stringResource(Res.string.result_edit_summary),
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelMedium,
@@ -532,7 +511,7 @@ fun ResultScreen(
                             onClick = {
                                 viewModel.restoreRawText()
                                 forceTranscript = true
-                                coroutineScope.launch { snackbarHostState.showSnackbar(context.getString(R.string.result_summary_removed)) }
+                                coroutineScope.launch { snackbarHostState.showSnackbar(getString(Res.string.result_summary_removed)) }
                                 showSidePanel = false
                             },
                             containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -546,7 +525,7 @@ fun ResultScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                stringResource(R.string.result_restore_original),
+                                stringResource(Res.string.result_restore_original),
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelMedium,
@@ -561,13 +540,13 @@ fun ResultScreen(
             // ============ Card: Búsqueda y lectura ============
             SidePanelCard(
                 icon = Icons.Default.Search,
-                title = stringResource(R.string.result_section_find_format)
+                title = stringResource(Res.string.result_section_find_format)
             ) {
                 OutlinedTextField(
                     value = searchHighlightQuery,
                     onValueChange = { searchHighlightQuery = it },
-                    label = { Text(stringResource(R.string.result_find_placeholder)) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = stringResource(R.string.common_search), modifier = Modifier.size(18.dp)) },
+                    label = { Text(stringResource(Res.string.result_find_placeholder)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = stringResource(Res.string.common_search), modifier = Modifier.size(18.dp)) },
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -627,7 +606,7 @@ fun ResultScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    stringResource(R.string.result_section_reading_font),
+                    stringResource(Res.string.result_section_reading_font),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
@@ -647,9 +626,9 @@ fun ResultScreen(
                     Text(
                         text = stringResource(
                             when (index) {
-                                1 -> R.string.result_font_serif
-                                2 -> R.string.result_font_mono
-                                else -> R.string.result_font_sans
+                                1 -> Res.string.result_font_serif
+                                2 -> Res.string.result_font_mono
+                                else -> Res.string.result_font_sans
                             }
                         ),
                         fontFamily = when (index) {
@@ -667,7 +646,7 @@ fun ResultScreen(
             // ============ Card: Exportar y multimedia ============
             SidePanelCard(
                 icon = Icons.Default.Tune,
-                title = stringResource(R.string.result_section_export_media)
+                title = stringResource(Res.string.result_section_export_media)
             ) {
                 if (note!!.audioPath == null) {
                     Surface(
@@ -687,7 +666,7 @@ fun ResultScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = stringResource(R.string.result_no_audio_info),
+                                text = stringResource(Res.string.result_no_audio_info),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
@@ -716,8 +695,8 @@ fun ResultScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                if (note!!.audioPath == null) stringResource(R.string.result_add_audio)
-                                else stringResource(R.string.result_replace_audio),
+                                if (note!!.audioPath == null) stringResource(Res.string.result_add_audio)
+                                else stringResource(Res.string.result_replace_audio),
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelMedium
@@ -728,10 +707,9 @@ fun ResultScreen(
                     item {
                         BouncyCapsule(
                             onClick = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 val cleanSummaryToCopy = note!!.summary?.replace(Regex("<!--BINOT_META:.*?-->"), "")?.trimEnd()
-                                clipboard.setPrimaryClip(ClipData.newPlainText("Obinot Note", cleanSummaryToCopy ?: note!!.rawText))
-                                coroutineScope.launch { snackbarHostState.showSnackbar(context.getString(R.string.result_text_copied)) }
+                                clipboardManager.setText(AnnotatedString(cleanSummaryToCopy ?: note!!.rawText))
+                                coroutineScope.launch { snackbarHostState.showSnackbar(getString(Res.string.result_text_copied)) }
                                 showSidePanel = false
                             },
                             containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -744,7 +722,7 @@ fun ResultScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                stringResource(R.string.result_copy),
+                                stringResource(Res.string.result_copy),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelMedium
@@ -758,14 +736,11 @@ fun ResultScreen(
                                 viewModel.shareBinotToDocuments(context) { uri, msg ->
                                     coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                                     if (uri != null) {
-                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "application/zip"
-                                            putExtra(Intent.EXTRA_STREAM, uri)
-                                            putExtra(Intent.EXTRA_TEXT, context.getString(R.string.result_share_text, note!!.title))
-                                            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                            clipData = ClipData.newRawUri("", uri)
-                                        }
-                                        context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.result_share_chooser)))
+                                        fileSharer(
+                                            uri,
+                                            "application/zip",
+                                            getString(Res.string.result_share_text, note!!.title)
+                                        )
                                     }
                                 }
                                 showSidePanel = false
@@ -780,7 +755,7 @@ fun ResultScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                stringResource(R.string.result_share_binot),
+                                stringResource(Res.string.result_share_binot),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelMedium
@@ -794,7 +769,13 @@ fun ResultScreen(
                                 val safeTitle = note!!.title
                                     .ifBlank { "Obinot_Note" }
                                     .replace(Regex("[^a-zA-Z0-9.-]"), "_")
-                                exportMarkdownLauncher.launch("${safeTitle}.md")
+                                exportMarkdownLauncher.launch("${safeTitle}.md") { uri ->
+                                    uri?.let {
+                                        viewModel.exportMarkdownToUri(context, it) { _, msg ->
+                                            coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                                        }
+                                    }
+                                }
                                 showSidePanel = false
                             },
                             containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -807,7 +788,7 @@ fun ResultScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                stringResource(R.string.result_export_markdown),
+                                stringResource(Res.string.result_export_markdown),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelMedium
@@ -818,7 +799,15 @@ fun ResultScreen(
                     if (note!!.audioPath != null) {
                         item {
                             BouncyCapsule(
-                                onClick = { exportAudioLauncher.launch("Obinot_Audio_${note!!.id}.mp4") },
+                                onClick = {
+                                    exportAudioLauncher.launch("Obinot_Audio_${note!!.id}.mp4") { uri ->
+                                        uri?.let {
+                                            viewModel.exportAudio(context, it) { msg ->
+                                                coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                                            }
+                                        }
+                                    }
+                                },
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 Icon(
@@ -829,7 +818,7 @@ fun ResultScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    stringResource(R.string.result_save_audio_button),
+                                    stringResource(Res.string.result_save_audio_button),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.labelMedium
@@ -888,7 +877,7 @@ fun ResultScreen(
                                     if (!isTitleFocused) {
                                         if (note!!.title.isBlank()) {
                                             Text(
-                                                text = stringResource(R.string.result_title_placeholder),
+                                                text = stringResource(Res.string.result_title_placeholder),
                                                 style = MaterialTheme.typography.titleLarge,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
                                                 maxLines = 1,
@@ -931,7 +920,7 @@ fun ResultScreen(
                             },
                             expandOnPress = 3.dp
                         ) {
-                            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.result_cd_back))
+                            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.result_cd_back))
                         }
                     },
                     actions = {
@@ -949,14 +938,14 @@ fun ResultScreen(
                                 } else {
                                     Icon(
                                         imageVector = Icons.Default.AddReaction,
-                                        contentDescription = stringResource(R.string.note_emoji_add),
+                                        contentDescription = stringResource(Res.string.note_emoji_add),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                         }
                         AnimatedVisibility(
-                            visible = !isTitleFocused && showContent && note?.rawText != AudioRecorderManager.PENDING_TRANSCRIPTION,
+                            visible = !isTitleFocused && showContent && note?.rawText != AudioMarkers.PENDING_TRANSCRIPTION,
                             enter = fadeIn() + scaleIn(),
                             exit = fadeOut() + scaleOut()
                         ) {
@@ -973,7 +962,7 @@ fun ResultScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.Undo,
-                                            contentDescription = stringResource(R.string.result_cd_undo),
+                                            contentDescription = stringResource(Res.string.result_cd_undo),
                                             tint = if (undoStack.isNotEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
                                         )
                                     }
@@ -988,7 +977,7 @@ fun ResultScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.Redo,
-                                            contentDescription = stringResource(R.string.result_cd_redo),
+                                            contentDescription = stringResource(Res.string.result_cd_redo),
                                             tint = if (redoStack.isNotEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
                                         )
                                     }
@@ -1011,7 +1000,7 @@ fun ResultScreen(
                 )
             },
             floatingActionButton = {
-                if (note != null && note!!.summary.isNullOrEmpty() && !isLoading && showContent && note!!.rawText != AudioRecorderManager.PENDING_TRANSCRIPTION) {
+                if (note != null && note!!.summary.isNullOrEmpty() && !isLoading && showContent && note!!.rawText != AudioMarkers.PENDING_TRANSCRIPTION) {
                     val isFabExpanded by remember { derivedStateOf { rawTextScrollState.value == 0 || isEditMode } }
                     val fabInteraction = remember { MutableInteractionSource() }
                     val fabScale = remember { Animatable(1f) }
@@ -1049,11 +1038,11 @@ fun ResultScreen(
                             icon = {
                                 Icon(
                                     if (isEditMode) Icons.Default.Check else Icons.Default.Edit,
-                                    contentDescription = if (isEditMode) stringResource(R.string.result_process) else stringResource(R.string.result_edit)
+                                    contentDescription = if (isEditMode) stringResource(Res.string.result_process) else stringResource(Res.string.result_edit)
                                 )
                             },
                             text = {
-                                Text(if (isEditMode) stringResource(R.string.result_process) else stringResource(R.string.result_edit))
+                                Text(if (isEditMode) stringResource(Res.string.result_process) else stringResource(Res.string.result_edit))
                             },
                             containerColor = if (isEditMode) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer,
                             contentColor = if (isEditMode) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1180,7 +1169,7 @@ fun ResultScreen(
                                                     )
                                                     Spacer(Modifier.width(6.dp))
                                                     Text(
-                                                        text = stringResource(R.string.result_analyze_chip),
+                                                        text = stringResource(Res.string.result_analyze_chip),
                                                         fontWeight = FontWeight.Bold,
                                                         style = MaterialTheme.typography.labelMedium
                                                     )
@@ -1190,7 +1179,7 @@ fun ResultScreen(
 
                                         val hasSummary = !note!!.summary.isNullOrEmpty()
                                         val hasRawText = note!!.rawText.isNotBlank()
-                                            && note!!.rawText != AudioRecorderManager.PENDING_TRANSCRIPTION
+                                            && note!!.rawText != AudioMarkers.PENDING_TRANSCRIPTION
                                         if (hasSummary && hasRawText && !isLoading && !isEditMode) {
                                             BouncySegmentedRow(
                                                 selectedIndex = if (forceTranscript) 1 else 0,
@@ -1208,7 +1197,7 @@ fun ResultScreen(
                                                 Spacer(Modifier.width(6.dp))
                                                 Text(
                                                     text = stringResource(
-                                                        if (index == 0) R.string.result_tab_summary else R.string.result_tab_transcript
+                                                        if (index == 0) Res.string.result_tab_summary else Res.string.result_tab_transcript
                                                     ),
                                                     style = MaterialTheme.typography.labelMedium,
                                                     maxLines = 1,
@@ -1263,11 +1252,11 @@ fun ResultScreen(
                                         horizontalArrangement = Arrangement.Center,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        val compressingText = stringResource(R.string.loading_compressing)
+                                        val compressingText = stringResource(Res.string.loading_compressing)
                                         val loadPhase = when {
                                             loadingMessage.contains('%') || loadingMessage == compressingText -> com.obinot.app.ui.components.LoadPhase.COMPRESSING
-                                            loadingMessage == stringResource(R.string.loading_transcribing_groq) ||
-                                                loadingMessage == stringResource(R.string.loading_uploading_google) -> com.obinot.app.ui.components.LoadPhase.TRANSCRIBING
+                                            loadingMessage == stringResource(Res.string.loading_transcribing_groq) ||
+                                                loadingMessage == stringResource(Res.string.loading_uploading_google) -> com.obinot.app.ui.components.LoadPhase.TRANSCRIBING
                                             else -> com.obinot.app.ui.components.LoadPhase.PROCESSING
                                         }
                                         androidx.compose.animation.Crossfade(targetState = loadPhase, label = "phase_swap") { ph ->
@@ -1275,7 +1264,7 @@ fun ResultScreen(
                                         }
                                         Spacer(modifier = Modifier.width(16.dp))
                                         Text(
-                                            text = loadingMessage.ifBlank { stringResource(R.string.result_processing) },
+                                            text = loadingMessage.ifBlank { stringResource(Res.string.result_processing) },
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.Bold
@@ -1285,7 +1274,7 @@ fun ResultScreen(
                             }
 
                             // ============ ERROR (pending transcription) ============
-                            if (error != null && note!!.rawText == AudioRecorderManager.PENDING_TRANSCRIPTION && note!!.audioPath != null) {
+                            if (error != null && note!!.rawText == AudioMarkers.PENDING_TRANSCRIPTION && note!!.audioPath != null) {
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -1294,18 +1283,26 @@ fun ResultScreen(
                                     Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                         Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(48.dp))
                                         Spacer(modifier = Modifier.height(16.dp))
-                                        Text(stringResource(R.string.result_error_api_title), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                                        Text(stringResource(Res.string.result_error_api_title), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(error!!, color = MaterialTheme.colorScheme.onErrorContainer, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
                                         Spacer(modifier = Modifier.height(32.dp))
 
                                         BouncyCapsule(
-                                            onClick = { exportAudioLauncher.launch("Obinot_Audio_Fallback_${note!!.id}.mp4") },
+                                            onClick = {
+                                            exportAudioLauncher.launch("Obinot_Audio_Fallback_${note!!.id}.mp4") { uri ->
+                                                uri?.let {
+                                                    viewModel.exportAudio(context, it) { msg ->
+                                                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                                                    }
+                                                }
+                                            }
+                                        },
                                             containerColor = MaterialTheme.colorScheme.surfaceVariant
                                         ) {
-                                            Icon(Icons.Default.Download, contentDescription = stringResource(R.string.result_save_audio), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Icon(Icons.Default.Download, contentDescription = stringResource(Res.string.result_save_audio), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text(stringResource(R.string.result_save_audio), color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                                            Text(stringResource(Res.string.result_save_audio), color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -1328,7 +1325,7 @@ fun ResultScreen(
                                     isLoading -> "loading"
                                     showSummary -> "summary"
                                     isEditMode -> "edit"
-                                    note!!.rawText != AudioRecorderManager.PENDING_TRANSCRIPTION -> "raw"
+                                    note!!.rawText != AudioMarkers.PENDING_TRANSCRIPTION -> "raw"
                                     else -> "empty"
                                 },
                                 transitionSpec = {
@@ -1370,10 +1367,9 @@ fun ResultScreen(
                                                         highlightQuery = temporaryHighlight,
                                                         onCheckboxToggle = { lineIndex -> viewModel.toggleCheckbox(lineIndex) },
                                                         onMathCopy = { latex ->
-                                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                            clipboard.setPrimaryClip(ClipData.newPlainText("LaTeX", latex))
+                                                            clipboardManager.setText(AnnotatedString(latex))
                                                             coroutineScope.launch {
-                                                                snackbarHostState.showSnackbar(context.getString(R.string.result_math_copied))
+                                                                snackbarHostState.showSnackbar(getString(Res.string.result_math_copied))
                                                             }
                                                         },
                                                         fontFamily = selectedFont,
@@ -1502,14 +1498,14 @@ fun ResultScreen(
     if (showChatTooltip) {
         AlertDialog(
             onDismissRequest = { showChatTooltip = false },
-            title = { Text(stringResource(R.string.chat_tooltip_title)) },
-            text = { Text(stringResource(R.string.chat_tooltip_body)) },
+            title = { Text(stringResource(Res.string.chat_tooltip_title)) },
+            text = { Text(stringResource(Res.string.chat_tooltip_body)) },
             confirmButton = {
                 BouncyButton(onClick = {
                     viewModel.markChatTooltipShown()
                     showChatTooltip = false
                 }) {
-                    Text(stringResource(R.string.chat_tooltip_got_it))
+                    Text(stringResource(Res.string.chat_tooltip_got_it))
                 }
             }
         )
@@ -1531,7 +1527,7 @@ fun ResultScreen(
                 viewModel.updateSummary(newSummary)
                 showSummaryEditor = false
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(context.getString(R.string.summary_editor_saved))
+                    snackbarHostState.showSnackbar(getString(Res.string.summary_editor_saved))
                 }
             },
             onDismiss = { showSummaryEditor = false }
@@ -1547,7 +1543,7 @@ fun ResultScreen(
         }
         AlertDialog(
             onDismissRequest = { closeHighlightDialog() },
-            title = { Text(stringResource(R.string.result_highlight_title)) },
+            title = { Text(stringResource(Res.string.result_highlight_title)) },
             text = {
                 Column {
                     Text(
@@ -1560,7 +1556,7 @@ fun ResultScreen(
                     OutlinedTextField(
                         value = highlightNoteInput,
                         onValueChange = { highlightNoteInput = it },
-                        label = { Text(stringResource(R.string.result_highlight_note)) },
+                        label = { Text(stringResource(Res.string.result_highlight_note)) },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 3
                     )
@@ -1577,7 +1573,7 @@ fun ResultScreen(
                     )
                     closeHighlightDialog()
                 }) {
-                    Text(stringResource(R.string.history_save))
+                    Text(stringResource(Res.string.history_save))
                 }
             },
             dismissButton = {
@@ -1593,11 +1589,11 @@ fun ResultScreen(
                         },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text(stringResource(R.string.result_highlight_remove))
+                        Text(stringResource(Res.string.result_highlight_remove))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     TextButton(onClick = { closeHighlightDialog() }) {
-                        Text(stringResource(R.string.common_cancel))
+                        Text(stringResource(Res.string.common_cancel))
                     }
                 }
             }
@@ -1707,23 +1703,23 @@ fun ResultScreen(
                         },
                         expandOnPress = 4.dp
                     ) {
-                        Icon(Icons.Default.Brush, contentDescription = stringResource(R.string.result_cd_highlight), tint = MaterialTheme.colorScheme.inverseOnSurface)
+                        Icon(Icons.Default.Brush, contentDescription = stringResource(Res.string.result_cd_highlight), tint = MaterialTheme.colorScheme.inverseOnSurface)
                     }
                     BouncyIconButton(
                         onClick = {
                             copyAction()
                             clearSelection()
-                            coroutineScope.launch { snackbarHostState.showSnackbar(context.getString(R.string.result_copied_clipboard)) }
+                            coroutineScope.launch { snackbarHostState.showSnackbar(getString(Res.string.result_copied_clipboard)) }
                         },
                         expandOnPress = 4.dp
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.result_cd_copy), tint = MaterialTheme.colorScheme.inverseOnSurface)
+                        Icon(Icons.Default.ContentCopy, contentDescription = stringResource(Res.string.result_cd_copy), tint = MaterialTheme.colorScheme.inverseOnSurface)
                     }
                     BouncyIconButton(
                         onClick = { selectAllAction() },
                         expandOnPress = 4.dp
                     ) {
-                        Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.result_cd_select_all), tint = MaterialTheme.colorScheme.inverseOnSurface)
+                        Icon(Icons.Default.SelectAll, contentDescription = stringResource(Res.string.result_cd_select_all), tint = MaterialTheme.colorScheme.inverseOnSurface)
                     }
                 }
             }
@@ -1733,8 +1729,8 @@ fun ResultScreen(
     if (showCancelConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showCancelConfirmDialog = false },
-            title = { Text(stringResource(R.string.result_cancel_edit_title)) },
-            text = { Text(stringResource(R.string.result_cancel_edit_body)) },
+            title = { Text(stringResource(Res.string.result_cancel_edit_title)) },
+            text = { Text(stringResource(Res.string.result_cancel_edit_body)) },
             confirmButton = {
                 BouncyButton(
                     onClick = {
@@ -1744,12 +1740,12 @@ fun ResultScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text(stringResource(R.string.result_discard))
+                    Text(stringResource(Res.string.result_discard))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCancelConfirmDialog = false }) {
-                    Text(stringResource(R.string.result_keep_editing))
+                    Text(stringResource(Res.string.result_keep_editing))
                 }
             }
         )
@@ -1758,8 +1754,8 @@ fun ResultScreen(
     if (showDestructiveConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showDestructiveConfirmDialog = false },
-            title = { Text(stringResource(R.string.result_overwrite_title)) },
-            text = { Text(stringResource(R.string.result_overwrite_body)) },
+            title = { Text(stringResource(Res.string.result_overwrite_title)) },
+            text = { Text(stringResource(Res.string.result_overwrite_body)) },
             confirmButton = {
                 BouncyButton(
                     onClick = {
@@ -1770,17 +1766,17 @@ fun ResultScreen(
                         // Después de procesar, queremos ver el nuevo summary.
                         forceTranscript = false
                         coroutineScope.launch {
-                            snackbarHostState.showSnackbar(context.getString(R.string.result_processing))
+                            snackbarHostState.showSnackbar(getString(Res.string.result_processing))
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text(stringResource(R.string.result_process_confirm))
+                    Text(stringResource(Res.string.result_process_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDestructiveConfirmDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
+                    Text(stringResource(Res.string.common_cancel))
                 }
             }
         )
@@ -1789,12 +1785,12 @@ fun ResultScreen(
     if (showNewLabelDialog) {
         AlertDialog(
             onDismissRequest = { showNewLabelDialog = false },
-            title = { Text(stringResource(R.string.result_new_label_title)) },
+            title = { Text(stringResource(Res.string.result_new_label_title)) },
             text = {
                 OutlinedTextField(
                     value = newLabelInput,
                     onValueChange = { newLabelInput = it },
-                    label = { Text(stringResource(R.string.history_label_name)) },
+                    label = { Text(stringResource(Res.string.history_label_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1806,30 +1802,30 @@ fun ResultScreen(
                         showNewLabelDialog = false
                         newLabelInput = ""
                     }
-                }) { Text(stringResource(R.string.result_create_assign)) }
+                }) { Text(stringResource(Res.string.result_create_assign)) }
             },
             dismissButton = {
                 TextButton(onClick = { showNewLabelDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
+                    Text(stringResource(Res.string.common_cancel))
                 }
             }
         )
     }
 
     if (showAudioPicker) {
-        AudioFilePickerSheet(
+        PlatformAudioFilePickerSheetHost(
             onDismiss = { showAudioPicker = false },
             onFileSelected = { uri ->
                 showAudioPicker = false
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(context.getString(R.string.result_replacing_audio))
+                    snackbarHostState.showSnackbar(getString(Res.string.result_replacing_audio))
                 }
                 viewModel.replaceAudio(context, uri) { success ->
                     coroutineScope.launch {
                         if (success) {
-                            snackbarHostState.showSnackbar(context.getString(R.string.result_replace_success))
+                            snackbarHostState.showSnackbar(getString(Res.string.result_replace_success))
                         } else {
-                            snackbarHostState.showSnackbar(context.getString(R.string.result_replace_failed))
+                            snackbarHostState.showSnackbar(getString(Res.string.result_replace_failed))
                         }
                     }
                 }
@@ -1874,7 +1870,7 @@ private fun NoteEmojiDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = stringResource(R.string.note_emoji_title),
+                text = stringResource(Res.string.note_emoji_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -1884,7 +1880,7 @@ private fun NoteEmojiDialog(
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text(stringResource(R.string.note_emoji_hint)) },
+                    label = { Text(stringResource(Res.string.note_emoji_hint)) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.titleLarge,
                     modifier = Modifier
@@ -1892,7 +1888,7 @@ private fun NoteEmojiDialog(
                         .focusRequester(focusRequester)
                 )
                 Text(
-                    text = stringResource(R.string.note_emoji_hint_desc),
+                    text = stringResource(Res.string.note_emoji_hint_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1903,18 +1899,18 @@ private fun NoteEmojiDialog(
                 onClick = { onSave(extractFirstGrapheme(input)) },
                 enabled = input.isNotBlank()
             ) {
-                Text(stringResource(R.string.note_emoji_save))
+                Text(stringResource(Res.string.note_emoji_save))
             }
         },
         dismissButton = {
             Row {
                 if (!currentEmoji.isNullOrBlank() || input.isNotBlank()) {
                     TextButton(onClick = { onSave(null) }) {
-                        Text(stringResource(R.string.note_emoji_clear))
+                        Text(stringResource(Res.string.note_emoji_clear))
                     }
                 }
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.common_cancel))
+                    Text(stringResource(Res.string.common_cancel))
                 }
             }
         }
@@ -1954,7 +1950,7 @@ private fun ResultHeroHeader(
     note: com.obinot.app.data.NoteEntity,
     hasPhoneTranscription: Boolean
 ) {
-    val dateFormatter = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
+    val formattedTimestamp = remember(note.timestamp) { formatMillis(note.timestamp, "dd MMM yyyy, HH:mm") }
     val wordCount = remember(note.rawText) {
         note.rawText
             .split(Regex("[\\s\\p{Punct}]+"))
@@ -1974,18 +1970,18 @@ private fun ResultHeroHeader(
         ) {
             MetaChip(
                 icon = Icons.Default.AccessTime,
-                text = dateFormatter.format(Date(note.timestamp))
+                text = formattedTimestamp
             )
             if (wordCount > 0) {
                 MetaChip(
                     icon = Icons.Default.TextFields,
-                    text = "$wordCount " + stringResource(R.string.result_meta_words)
+                    text = "$wordCount " + stringResource(Res.string.result_meta_words)
                 )
             }
             if (note.audioPath != null) {
                 MetaChip(
                     icon = Icons.Default.PlayArrow,
-                    text = stringResource(R.string.result_meta_audio),
+                    text = stringResource(Res.string.result_meta_audio),
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                 )
@@ -1993,7 +1989,7 @@ private fun ResultHeroHeader(
             if (hasPhoneTranscription) {
                 MetaChip(
                     icon = Icons.Default.Info,
-                    text = stringResource(R.string.result_meta_phone),
+                    text = stringResource(Res.string.result_meta_phone),
                     containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                 )
@@ -2102,7 +2098,7 @@ private fun CompactAudioPlayer(
             ) {
                 Icon(
                     imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = stringResource(R.string.result_cd_play_pause),
+                    contentDescription = stringResource(Res.string.result_cd_play_pause),
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(22.dp)
                 )
@@ -2136,64 +2132,33 @@ private fun RawTranscriptView(
     onRawTextBounds: (Rect) -> Unit,
     onHighlightClick: (String, String, Int, Int, Int) -> Unit
 ) {
-    val savedRawHighlights = remember(note.highlightsInfo) {
-        val list = mutableListOf<Triple<String, Int, Int>>()
-        val json = note.highlightsInfo
-        if (!json.isNullOrBlank() && json != "[]") {
-            try {
-                val array = org.json.JSONArray(json)
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    if (obj.optInt("line", -1) == -1 && obj.optInt("start", -1) >= 0) {
-                        list.add(Triple(obj.getString("text"), obj.getInt("start"), obj.getInt("end")))
-                    }
-                }
-            } catch (e: Exception) { e.printStackTrace() }
-        }
-        list
+    val rawHighlights = remember(note.highlightsInfo) { parseRawHighlights(note.highlightsInfo) }
+    val savedRawHighlights = remember(rawHighlights) {
+        rawHighlights
+            .filter { it.line == -1 && it.start >= 0 }
+            .map { Triple(it.text, it.start, it.end) }
     }
-    val rawHighlightNotesByKey = remember(note.highlightsInfo) {
-        val map = mutableMapOf<String, String>()
-        val json = note.highlightsInfo
-        if (!json.isNullOrBlank() && json != "[]") {
-            try {
-                val array = org.json.JSONArray(json)
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    val isRaw = obj.optInt("line", -1) == -1
-                    if (!isRaw) continue
-                    val start = obj.optInt("start", -1)
-                    val key = if (start >= 0) "${obj.getInt("start")}:${obj.getInt("end")}" else "legacy:${obj.getString("text")}"
-                    map[key] = obj.getString("note")
-                }
-            } catch (e: Exception) { e.printStackTrace() }
-        }
-        map
+    val rawHighlightNotesByKey = remember(rawHighlights) {
+        rawHighlights
+            .filter { it.line == -1 }
+            .associate { item ->
+                val key = if (item.start >= 0) "${item.start}:${item.end}" else "legacy:${item.text}"
+                key to item.note
+            }
     }
-    val legacyRawHighlights = remember(note.highlightsInfo) {
-        val map = mutableMapOf<String, String>()
-        val json = note.highlightsInfo
-        if (!json.isNullOrBlank() && json != "[]") {
-            try {
-                val array = org.json.JSONArray(json)
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    if (obj.optInt("line", -1) == -1 && obj.optInt("start", -1) < 0) {
-                        map[obj.getString("text")] = obj.getString("note")
-                    }
-                }
-            } catch (e: Exception) { e.printStackTrace() }
-        }
-        map
+    val legacyRawHighlights = remember(rawHighlights) {
+        rawHighlights
+            .filter { it.line == -1 && it.start < 0 }
+            .associate { it.text to it.note }
     }
     val rawSavedHighlightColor = MaterialTheme.colorScheme.tertiaryContainer
     val rawSavedHighlightTextColor = MaterialTheme.colorScheme.onTertiaryContainer
     val rawTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
 
     val displayRawText = remember(note.rawText) {
-        if (note.rawText.startsWith(AudioRecorderManager.PHONE_TRANSCRIPTION_MARKER)) {
+        if (note.rawText.startsWith(AudioMarkers.PHONE_TRANSCRIPTION_MARKER)) {
             note.rawText
-                .removePrefix(AudioRecorderManager.PHONE_TRANSCRIPTION_MARKER)
+                .removePrefix(AudioMarkers.PHONE_TRANSCRIPTION_MARKER)
                 .trimStart('\n', ' ')
         } else {
             note.rawText
@@ -2383,14 +2348,14 @@ private fun PhoneTranscriptionBanner(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.result_phone_banner_title),
+                    text = stringResource(Res.string.result_phone_banner_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onTertiaryContainer
                 )
             }
             Text(
-                text = stringResource(R.string.result_phone_banner_body),
+                text = stringResource(Res.string.result_phone_banner_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
             )
@@ -2408,7 +2373,7 @@ private fun PhoneTranscriptionBanner(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.result_phone_banner_button), fontWeight = FontWeight.Bold)
+                Text(stringResource(Res.string.result_phone_banner_button), fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -2544,7 +2509,7 @@ private fun ChatOptionsButton(
     ) {
         Icon(
             imageVector = Icons.Default.MoreVert,
-            contentDescription = stringResource(R.string.result_cd_options),
+            contentDescription = stringResource(Res.string.result_cd_options),
             tint = MaterialTheme.colorScheme.onSurface
         )
     }

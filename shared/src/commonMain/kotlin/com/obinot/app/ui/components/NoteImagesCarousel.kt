@@ -1,9 +1,5 @@
 package com.obinot.app.ui.components
 
-import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -23,14 +19,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import com.obinot.core.R
+import coil3.compose.LocalPlatformContext
+import com.obinot.app.platform.rememberExternalUrlOpener
+import com.obinot.app.platform.rememberFileSaveLauncher
+import com.obinot.app.resources.Res
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import com.obinot.app.data.NoteImage
 import com.obinot.app.data.NoteImagesRepository
 import kotlinx.coroutines.delay
@@ -109,40 +108,15 @@ private fun NoteImagesCarousel(
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
+    val platformContext = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { images.size })
-    var pendingDownload by remember { mutableStateOf<NoteImage?>(null) }
-
-    val downloadLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("image/*")
-    ) { uri ->
-        val image = pendingDownload
-        pendingDownload = null
-        if (uri != null && image != null) {
-            scope.launch {
-                val bytes = NoteImagesRepository.download(image.fullUrl)
-                val saved = if (bytes != null) {
-                    try {
-                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } != null
-                    } catch (_: Exception) {
-                        false
-                    }
-                } else {
-                    false
-                }
-                snackbarHostState.showSnackbar(
-                    context.getString(
-                        if (saved) R.string.note_images_downloaded else R.string.note_images_download_failed
-                    )
-                )
-            }
-        }
-    }
+    val fileSaver = rememberFileSaveLauncher()
+    val openUrl = rememberExternalUrlOpener()
 
     Column(modifier = modifier) {
         Text(
-            text = stringResource(R.string.note_images_title),
+            text = stringResource(Res.string.note_images_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
@@ -166,7 +140,7 @@ private fun NoteImagesCarousel(
                     AsyncImage(
                         // Coil 3: request-level crossfade was removed; transitions are
                         // configured on the ImageLoader (default here = no crossfade).
-                        model = ImageRequest.Builder(context)
+                        model = ImageRequest.Builder(platformContext)
                             .data(image.thumbUrl)
                             .build(),
                         contentDescription = image.caption,
@@ -200,11 +174,7 @@ private fun NoteImagesCarousel(
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BouncyCapsule(
-                                onClick = {
-                                    try {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(image.pageUrl)))
-                                    } catch (_: Exception) { }
-                                },
+                                onClick = { openUrl(image.pageUrl) },
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Icon(
@@ -215,7 +185,7 @@ private fun NoteImagesCarousel(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    stringResource(R.string.note_images_open),
+                                    stringResource(Res.string.note_images_open),
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.labelMedium
@@ -223,9 +193,22 @@ private fun NoteImagesCarousel(
                             }
                             BouncyCapsule(
                                 onClick = {
-                                    pendingDownload = image
                                     val ext = if (image.fullUrl.endsWith(".png", true)) "png" else "jpg"
-                                    downloadLauncher.launch("wikipedia_${page + 1}.$ext")
+                                    val target = image
+                                    fileSaver.launch(
+                                        suggestedName = "wikipedia_${page + 1}.$ext",
+                                        produceBytes = { NoteImagesRepository.download(target.fullUrl) },
+                                        onDone = { saved ->
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    getString(
+                                                        if (saved) Res.string.note_images_downloaded
+                                                        else Res.string.note_images_download_failed
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    )
                                 },
                                 containerColor = MaterialTheme.colorScheme.surface
                             ) {
@@ -237,7 +220,7 @@ private fun NoteImagesCarousel(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    stringResource(R.string.note_images_download),
+                                    stringResource(Res.string.note_images_download),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.labelMedium
@@ -272,10 +255,10 @@ private fun NoteImagesCarousel(
         Spacer(Modifier.height(4.dp))
         Text(
             text = stringResource(
-                R.string.note_images_page_indicator,
+                Res.string.note_images_page_indicator,
                 pagerState.currentPage + 1,
                 images.size
-            ) + " · " + stringResource(R.string.note_images_source),
+            ) + " · " + stringResource(Res.string.note_images_source),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth()

@@ -33,14 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.obinot.core.R
-import com.obinot.app.ui.theme.BinotTheme
+import com.obinot.app.resources.Res
+import com.obinot.app.ui.theme.PlatformBinotTheme
 import com.obinot.app.ui.theme.ColorStyle
 
 /**
@@ -95,7 +95,7 @@ fun DuoModeMigrationDialog(
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = stringResource(R.string.duo_migration_title),
+                    text = stringResource(Res.string.duo_migration_title),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -103,7 +103,7 @@ fun DuoModeMigrationDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = stringResource(R.string.duo_migration_subtitle),
+                    text = stringResource(Res.string.duo_migration_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -114,19 +114,19 @@ fun DuoModeMigrationDialog(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ThemePreviewCard(
-                        label = stringResource(R.string.duo_migration_current_theme),
+                        label = stringResource(Res.string.duo_migration_current_theme),
                         modifier = Modifier.weight(1f)
                     ) {
-                        BinotTheme(themeMode = themeMode, colorStyle = currentStyle) {
+                        PlatformBinotTheme(themeMode = themeMode, colorStyle = currentStyle) {
                             MockNotePreview()
                         }
                     }
                     ThemePreviewCard(
-                        label = stringResource(R.string.duo_migration_duo_mode),
+                        label = stringResource(Res.string.duo_migration_duo_mode),
                         highlighted = true,
                         modifier = Modifier.weight(1f)
                     ) {
-                        BinotTheme(themeMode = themeMode, colorStyle = ColorStyle.DUO_MODE) {
+                        PlatformBinotTheme(themeMode = themeMode, colorStyle = ColorStyle.DUO_MODE) {
                             MockNotePreview()
                         }
                     }
@@ -134,7 +134,7 @@ fun DuoModeMigrationDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
                 Text(
-                    text = stringResource(R.string.duo_migration_points),
+                    text = stringResource(Res.string.duo_migration_points),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth()
@@ -151,7 +151,7 @@ fun DuoModeMigrationDialog(
                     enabled = !choiceMade,
                     modifier = Modifier.fillMaxWidth().height(52.dp)
                 ) {
-                    Text(stringResource(R.string.duo_migration_switch))
+                    Text(stringResource(Res.string.duo_migration_switch))
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 BouncyOutlinedButton(
@@ -164,7 +164,7 @@ fun DuoModeMigrationDialog(
                     enabled = !choiceMade,
                     modifier = Modifier.fillMaxWidth().height(52.dp)
                 ) {
-                    Text(stringResource(R.string.duo_migration_keep))
+                    Text(stringResource(Res.string.duo_migration_keep))
                 }
             }
         }

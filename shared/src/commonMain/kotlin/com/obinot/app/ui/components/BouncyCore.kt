@@ -9,23 +9,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonColors
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -36,11 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+// Portable part of the bouncy components (moved from androidMain so shared
+// Compose screens can use it). The Material3 Expressive wrappers (BouncyButton,
+// BouncyOutlinedButton, BouncyToggleButton, BouncySegmentedRow) stay in
+// androidMain because Compose Multiplatform's material3 lacks those APIs.
 
 /**
  * Aplica el efecto bouncy (squish + rebound) a un [Animatable] externo.
@@ -92,7 +84,7 @@ suspend fun observeBouncyPress(
  * (método miembro de Animatable, no requiere import adicional).
  */
 @Composable
-private fun rememberBouncyExpand(
+internal fun rememberBouncyExpand(
     interactionSource: MutableInteractionSource,
     enabled: Boolean,
     expandTarget: Dp
@@ -166,83 +158,6 @@ fun Modifier.bouncyClickable(
             onClick = onClick
         )
 }
-
-// ============================================================
-// BouncyButton
-// ============================================================
-
-@Composable
-fun BouncyButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    colors: ButtonColors = ButtonDefaults.buttonColors(),
-    expandOnPress: Dp = 16.dp,
-    content: @Composable RowScope.() -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val extraPad by rememberBouncyExpand(interactionSource, enabled, expandOnPress)
-
-    val layoutDirection = LocalLayoutDirection.current
-    val basePadding = ButtonDefaults.ContentPadding
-    val contentPadding = PaddingValues(
-        start = basePadding.calculateStartPadding(layoutDirection) + extraPad,
-        top = basePadding.calculateTopPadding(),
-        end = basePadding.calculateEndPadding(layoutDirection) + extraPad,
-        bottom = basePadding.calculateBottomPadding()
-    )
-
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        colors = colors,
-        shapes = ButtonDefaults.shapes(),
-        contentPadding = contentPadding,
-        interactionSource = interactionSource,
-        modifier = modifier,
-        content = content
-    )
-}
-
-// ============================================================
-// BouncyOutlinedButton
-// ============================================================
-
-@Composable
-fun BouncyOutlinedButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    expandOnPress: Dp = 16.dp,
-    content: @Composable RowScope.() -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val extraPad by rememberBouncyExpand(interactionSource, enabled, expandOnPress)
-
-    val layoutDirection = LocalLayoutDirection.current
-    val basePadding = ButtonDefaults.ContentPadding
-    val contentPadding = PaddingValues(
-        start = basePadding.calculateStartPadding(layoutDirection) + extraPad,
-        top = basePadding.calculateTopPadding(),
-        end = basePadding.calculateEndPadding(layoutDirection) + extraPad,
-        bottom = basePadding.calculateBottomPadding()
-    )
-
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        shapes = ButtonDefaults.shapes(),
-        contentPadding = contentPadding,
-        interactionSource = interactionSource,
-        modifier = modifier,
-        content = content
-    )
-}
-
-// ============================================================
-// BouncyIconButton
-// ============================================================
-
 /**
  * Icon button con squish al presionar (scale-inward).
  *
@@ -274,50 +189,6 @@ fun BouncyIconButton(
         content = content
     )
 }
-
-// ============================================================
-// BouncyToggleButton
-// ============================================================
-
-/**
- * Wrapper de [ToggleButton] de M3 con el mismo squish que los BouncyIconButton.
- *
- * Se usa en los toggle groups (Tidy Up / Summary / Analyze, Fast / Accurate,
- * Auto / Light / Dark / Amoled, Gemini / Groq / Dynamic, etc.) y en el sort
- * row del History sidebar.
- *
- * Estos ToggleButton están repartidos con `Modifier.weight(1f)` dentro de un
- * Row, así que no pueden crecer horizontalmente (el ancho ya está asignado).
- * La única forma de darles feedback al press sin romper el layout es el squish
- * scale, que no afecta el tamaño medido del botón.
- */
-@Composable
-fun BouncyToggleButton(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    content: @Composable RowScope.() -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val scale = remember { Animatable(1f) }
-    LaunchedEffect(interactionSource) {
-        observeBouncyPress(interactionSource, scale, pressedScale = 0.94f)
-    }
-
-    ToggleButton(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        enabled = enabled,
-        interactionSource = interactionSource,
-        modifier = modifier.graphicsLayer {
-            scaleX = scale.value
-            scaleY = scale.value
-        },
-        content = content
-    )
-}
-
 // ============================================================
 // BouncyCapsule
 // ============================================================
@@ -377,38 +248,4 @@ fun BouncyChip(
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )
-}
-
-/**
- * Unified segmented toggle row: same bouncy scale + Material 3 Expressive
- * corner-shape morph used by the AI settings toggle groups and tag chips.
- */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun BouncySegmentedRow(
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    count: Int,
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.(index: Int, selected: Boolean) -> Unit
-) {
-    val haptics = LocalHapticFeedback.current
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-    ) {
-        for (index in 0 until count) {
-            val isSelected = selectedIndex == index
-            BouncyToggleButton(
-                checked = isSelected,
-                onCheckedChange = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onSelect(index)
-                },
-                modifier = Modifier.weight(1f)
-            ) {
-                content(index, isSelected)
-            }
-        }
-    }
 }
