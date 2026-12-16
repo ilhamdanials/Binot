@@ -12,7 +12,7 @@
   <a href="https://github.com/DENSLnetion/Binot"><img src="https://img.shields.io/badge/upstream-DENSLnetion%2FBinot-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Upstream" /></a>
   <img src="https://img.shields.io/badge/fork-LexicoON%2FObinot-blue?style=for-the-badge&logo=github&logoColor=white" alt="Fork" />
   <img src="https://img.shields.io/github/v/release/LexicoON/Obinot?style=for-the-badge&color=blue" alt="Release" />
-  <img src="https://img.shields.io/badge/license-MIT%20%2B%20Apache--2.0-blue?style=for-the-badge" alt="License: MIT + Apache 2.0" />
+  <img src="https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-blue?style=for-the-badge" alt="License: Apache 2.0 (upstream Binot code under MIT)" />
 </p>
 
 <p align="center">
@@ -45,7 +45,8 @@ Obinot is distributed as a **completely independent app** (`com.obinot.app`) so 
 - 🧭 **Capability-based routing** — Providers declare what they can do, so a task is never sent somewhere that can't handle it.
 - 🧠 **Tidy · Summary · Analyze** — Clean up rough transcripts, extract key points, or identify sentiments and action items. 23 output languages.
 - 💬 **Chat about any note** — Long-press the menu to ask follow-up questions. Spring-animated bubbles, a "thinking" indicator, a clear-chat button, and a first-run tooltip. The conversation is saved with the note and travels in backups.
-- 📖 **Custom Markdown reader** — Headers, lists, tables, code blocks, blockquotes, links, and offline RaTeX math (block + inline) + Mermaid diagrams. Long-press any formula block to copy its LaTeX source.
+- 📖 **Custom Markdown reader** — Headers, lists, tables, code blocks, blockquotes, links, offline RaTeX math (block + inline) and native Mermaid diagrams. Long-press any formula block to copy its LaTeX source.
+- 🧜 **Native Mermaid diagrams** — Flowcharts, sequence, class, state, ER, pie, gantt, mindmap and more are parsed and rendered to SVG on-device by a Rust core (`rust/obinot-diagrams`, via UniFFI) and drawn with Coil — fully offline, with no WebView or JavaScript runtime. Includes a fullscreen viewer with pinch-zoom and pan.
 - ✏️ **Markdown summary editor** — Edit AI-processed summaries in raw Markdown with a live preview toggle.
 - ✅ **Interactive checkboxes** — Tappable Markdown checklists that persist.
 - ✏️ **Highlights with notes** — Select any text to highlight it and attach a personal note.
@@ -89,12 +90,19 @@ For the original Binot: [DENSLnetion/Binot/releases](https://github.com/DENSLnet
 
 ## Building from source
 
-Requires JDK 21 and Android SDK with API 37.
+Requires JDK 21, an Android SDK with API 37, and a Rust toolchain with [`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk) — Gradle's `cargoNdkBuild` task compiles the native Mermaid renderer (`rust/obinot-diagrams`) into `build/generated/jniLibs`.
 
 ```bash
 git clone https://github.com/LexicoON/Obinot.git
 cd Obinot
 ./gradlew assembleDebug
+```
+
+The native diagram renderer can also be tested on its own:
+
+```bash
+cd rust/obinot-diagrams
+cargo test
 ```
 
 The project includes a `baselineprofile` module — generate a profile against a physical device with:
@@ -113,15 +121,14 @@ Full policy: [privacy_policy.md](privacy_policy.md). Play Store data safety note
 
 ## License & Attribution
 
-Obinot is distributed under **two licenses**, depending on which part of the code you're looking at:
+Obinot is **primarily distributed under the Apache License 2.0** — this is the license GitHub shows for the repository and the one covering Obinot's own code: new features, modifications, and everything added on top of the original Binot project. Copyright © 2026 LexicoON. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-- **The original Binot codebase** is licensed under the **MIT License**. Copyright © 2026 DENSLnetion. See [LICENSE](LICENSE).
-- **The fork-specific code** (new features, modifications, and everything added on top of the original) is licensed under the **Apache License 2.0**. Copyright © 2026 LexicoON. See [LICENSE-OBINOT](LICENSE-OBINOT).
+The **original Binot codebase** remains under the **MIT License** (Copyright © 2026 DENSLnetion; fork additions Copyright © 2026 LexicoON). That license is preserved in full in [LICENSE-MIT](LICENSE-MIT) and is not superseded by the Apache License.
 
 Obinot also bundles third-party libraries under their own permissive licenses:
 - **[RaTeX](https://github.com/erweixin/RaTeX)** — MIT License. Native LaTeX rendering engine (Rust core + Android JNI bindings), used for block and inline math.
-- **[Mermaid](https://github.com/mermaid-js/mermaid)** — MIT License. Diagram rendering, bundled as a JS asset.
-- **Jetpack Compose, Room, Retrofit, Moshi, MaterialKolor, and other AndroidX / Kotlin libraries** — Apache License 2.0 or MIT, as declared by their respective maintainers.
+- **[mermaid-svg](https://github.com/xmiksay/mermaid)** — MIT License. Native Rust Mermaid → SVG renderer used by `rust/obinot-diagrams`, so diagrams are rendered on-device without a WebView or JavaScript runtime.
+- **Jetpack Compose, Room, Retrofit, Moshi, Coil, MaterialKolor, and other AndroidX / Kotlin libraries** — Apache License 2.0 or MIT, as declared by their respective maintainers.
 
 This project is a fork of [Binot](https://github.com/DENSLnetion/Binot), originally created by [DENSLnetion](https://github.com/DENSLnetion). The original was released under MIT, and that license is preserved in full. We are deeply grateful to DENSLnetion for creating Binot and releasing it under an open license, which made this fork possible.
 

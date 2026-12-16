@@ -60,7 +60,8 @@ from anyone.
 
 ## Open source
 
-Obinot is licensed under the MIT License. The source code is available at
+Obinot is open source and distributed primarily under the Apache License 2.0
+(the original Binot codebase remains under the MIT License). The source code is available at
 [github.com/LexicoON/Obinot](https://github.com/LexicoON/Obinot).
 
 ## Contact
