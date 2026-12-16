@@ -60,7 +60,9 @@ pub fn render_mermaid(code: String, theme: DiagramTheme) -> Result<String, Diagr
     let mermaid_theme = to_mermaid_theme(&theme);
     let outcome = catch_unwind(AssertUnwindSafe(|| render_with(&code, &mermaid_theme)));
     match outcome {
-        Ok(Ok(svg)) => Ok(normalize_svg_dimensions(svg)),
+        Ok(Ok(svg)) => Ok(android_svg_compatible_markers(normalize_svg_dimensions(
+            svg,
+        ))),
         Ok(Err(err)) => Err(DiagramError::Render {
             detail: err.to_string(),
         }),
@@ -68,6 +70,121 @@ pub fn render_mermaid(code: String, theme: DiagramTheme) -> Result<String, Diagr
             detail: "mermaid renderer panicked".to_string(),
         }),
     }
+}
+
+/// AndroidSVG 1.4 (the SVG decoder used by Coil on Android) does not understand
+/// `orient="auto-start-reverse"` on `<marker>` and throws
+/// `SVGParseException: Invalid float value`. `mermaid-svg` uses
+/// `auto-start-reverse` so one marker id can serve both `marker-start` and
+/// `marker-end`. Rewrite each such marker into two `orient="auto"` markers:
+/// the original one (used by `marker-end`) and a horizontally mirrored copy
+/// with id `<id>-start` (used by `marker-start`), which renders the same.
+fn android_svg_compatible_markers(svg: String) -> String {
+    const AUTO_REV: &str = "orient=\"auto-start-reverse\"";
+    const MARKER_OPEN: &str = "<marker";
+    const MARKER_CLOSE: &str = "</marker>";
+    if !svg.contains(AUTO_REV) {
+        return svg;
+    }
+
+    let mut out = String::with_capacity(svg.len() + 512);
+    let mut start_refs: Vec<(String, String)> = Vec::new();
+    let mut pos = 0usize;
+    while let Some(rel) = svg[pos..].find(MARKER_OPEN) {
+        let tag_start = pos + rel;
+        let after_name = tag_start + MARKER_OPEN.len();
+        // Ignore tags that merely start with "<marker" (e.g. "<markers>").
+        let next = svg[after_name..].chars().next();
+        if !matches!(next, Some(c) if c.is_whitespace() || c == '>') {
+            out.push_str(&svg[pos..after_name]);
+            pos = after_name;
+            continue;
+        }
+        let Some(rel_open_end) = svg[after_name..].find('>') else {
+            break;
+        };
+        let open_end = after_name + rel_open_end + 1;
+        let open_tag = &svg[tag_start..open_end];
+        if !open_tag.contains(AUTO_REV) {
+            out.push_str(&svg[pos..open_end]);
+            pos = open_end;
+            continue;
+        }
+        let Some(rel_body_end) = svg[open_end..].find(MARKER_CLOSE) else {
+            break;
+        };
+        let body_end = open_end + rel_body_end;
+        let marker_end = body_end + MARKER_CLOSE.len();
+        let body = &svg[open_end..body_end];
+
+        out.push_str(&svg[pos..tag_start]);
+        let fixed_open = open_tag.replace(AUTO_REV, "orient=\"auto\"");
+        out.push_str(&fixed_open);
+        out.push_str(body);
+        out.push_str(MARKER_CLOSE);
+
+        if let Some(id) = extract_svg_attr(open_tag, "id") {
+            if !id.is_empty() {
+                let start_ref = format!("marker-start=\"url(#{id})\"");
+                if svg.contains(&start_ref) {
+                    let width = extract_svg_attr(open_tag, "viewBox")
+                        .and_then(|vb| vb.split_whitespace().nth(2)?.parse::<f64>().ok());
+                    if let Some(width) = width {
+                        let start_id = format!("{id}-start");
+                        let mirrored_open =
+                            mirror_marker_open_tag(&fixed_open, open_tag, &id, &start_id, width);
+                        out.push_str(&mirrored_open);
+                        out.push_str(&format!(
+                            "<g transform=\"translate({},0) scale(-1,1)\">{body}</g>",
+                            format_svg_number(width)
+                        ));
+                        out.push_str(MARKER_CLOSE);
+                        start_refs.push((start_ref, format!("marker-start=\"url(#{start_id})\"")));
+                    }
+                }
+            }
+        }
+        pos = marker_end;
+    }
+    out.push_str(&svg[pos..]);
+
+    let mut result = out;
+    for (old_ref, new_ref) in start_refs {
+        result = result.replace(&old_ref, &new_ref);
+    }
+    result
+}
+
+/// Build the `marker-start` twin of a marker: same definition, new id,
+/// original `orient="auto"` tag, and `refX` mirrored across the viewBox width
+/// (the marker body itself is mirrored by the caller with a transform).
+fn mirror_marker_open_tag(
+    fixed_open: &str,
+    original_open: &str,
+    id: &str,
+    start_id: &str,
+    view_box_width: f64,
+) -> String {
+    let mut tag = fixed_open.replacen(&format!("id=\"{id}\""), &format!("id=\"{start_id}\""), 1);
+    match extract_svg_attr(original_open, "refX") {
+        Some(raw) => {
+            if let Ok(ref_x) = raw.parse::<f64>() {
+                let mirrored = format_svg_number(view_box_width - ref_x);
+                tag = tag.replacen(
+                    &format!("refX=\"{raw}\""),
+                    &format!("refX=\"{mirrored}\""),
+                    1,
+                );
+            }
+        }
+        None => {
+            if let Some(close_idx) = tag.rfind('>') {
+                let ref_x = format_svg_number(view_box_width);
+                tag.insert_str(close_idx, &format!(" refX=\"{ref_x}\""));
+            }
+        }
+    }
+    tag
 }
 
 /// Mermaid emite `<svg width="100%" viewBox="0 0 W H">` sin `height`.
@@ -300,5 +417,47 @@ mod tests {
     fn invalid_diagram_returns_error_without_panicking() {
         let result = render_mermaid("flowchart TD\n    A --> ".to_string(), light());
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn rewrites_auto_start_reverse_markers_for_android_svg() {
+        let svg = render_mermaid(
+            "graph TD\n    A[Start] --> B{Decision}\n    B -->|Yes| C[Execute]\n    B -->|No| D[End]"
+                .to_string(),
+            light(),
+        )
+        .expect("flowchart should render");
+        assert!(
+            !svg.contains("auto-start-reverse"),
+            "AndroidSVG cannot parse auto-start-reverse"
+        );
+        assert!(svg.contains("orient=\"auto\""));
+        // Edges only reference the marker from `marker-end`: no mirrored copy.
+        assert!(!svg.contains("arrow-filled-start"));
+    }
+
+    #[test]
+    fn emits_mirrored_marker_copy_for_marker_start() {
+        let svg = render_mermaid("flowchart LR\n    A <--> B".to_string(), light())
+            .expect("bidirectional flowchart should render");
+        assert!(!svg.contains("auto-start-reverse"));
+        assert!(svg.contains("marker-start=\"url(#arrow-filled-start)\""));
+        assert!(svg.contains("marker-end=\"url(#arrow-filled)\""));
+        assert!(
+            svg.contains("id=\"arrow-filled-start\" viewBox=\"0 0 10 10\" refX=\"0\""),
+            "refX must be mirrored across the viewBox width"
+        );
+        assert!(svg.contains("transform=\"translate(10,0) scale(-1,1)\""));
+    }
+
+    #[test]
+    fn sequence_diagram_has_no_auto_start_reverse() {
+        let svg = render_mermaid(
+            "sequenceDiagram\n    Alice->>Bob: Hello\n    Bob-->>Alice: Hi".to_string(),
+            light(),
+        )
+        .expect("sequence diagram should render");
+        assert!(!svg.contains("auto-start-reverse"));
+        assert!(svg.contains("orient=\"auto\""));
     }
 }
