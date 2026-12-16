@@ -77,7 +77,7 @@ class GeminiProvider : AiProvider() {
         audioFile: Path
     ): String? {
         if (fileSizeBytes(audioFile) == 0L) {
-            throw IOException("Audio file is empty: ${audioFile.absolutePath}")
+            throw IOException("Audio file is empty: $audioFile")
         }
 
         val mimeType = "audio/mp4"
