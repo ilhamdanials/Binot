@@ -1,6 +1,5 @@
 package com.obinot.app.data
 
-import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -10,12 +9,11 @@ import androidx.room.PrimaryKey
  * color se resuelve consultando esta tabla por nombre. Así, si el usuario cambia el color
  * de "Trabajo", todas las notas que tengan esa label se actualizan al instante.
  */
-@Immutable
 @Entity(tableName = "labels")
 data class LabelEntity(
     @PrimaryKey val name: String,
     val colorHex: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = platformNowMillis()
 ) {
     companion object {
         /** Gris neutro para labels recién creados o importados sin color asignado. */

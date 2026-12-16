@@ -1,24 +1,38 @@
 package com.obinot.app.viewmodel
 
-import android.content.Context
-import android.media.MediaMetadataRetriever
-import android.os.Build
-import android.media.MediaPlayer
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.obinot.core.R
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
-import com.obinot.core.data.providers.ProviderCapability
+import com.obinot.app.data.platformNowMillis
 import com.obinot.app.data.providers.ProviderRouter
-import com.obinot.core.data.TextChunker
+import com.obinot.app.data.providers.httpErrorBodyOrNull
+import com.obinot.app.data.providers.httpStatusOrNull
+import com.obinot.app.platform.AppStrings
+import com.obinot.app.platform.AudioPlayerHandle
+import com.obinot.app.platform.PlatformContext
+import com.obinot.app.platform.PlatformUri
+import com.obinot.app.platform.appStrings
+import com.obinot.app.platform.audioDurationMs
+import com.obinot.app.platform.audioRecordsDirPath
+import com.obinot.app.platform.compressAudio
+import com.obinot.app.platform.createAudioPlayer
+import com.obinot.app.platform.deleteLocalFile
+import com.obinot.app.platform.exportLocalFileToUri
+import com.obinot.app.platform.exportNoteMarkdownToUri
+import com.obinot.app.platform.exportNoteToBinotFile
+import com.obinot.app.platform.localFileExists
+import com.obinot.app.platform.localFileSize
+import com.obinot.app.platform.replaceAudioFile
 import com.obinot.app.utils.AudioCompressor
-import com.obinot.app.utils.AudioRecorderManager
-import com.obinot.app.utils.ImportExportHelper
+import com.obinot.core.data.AudioMarkers
+import com.obinot.core.data.TextChunker
+import com.obinot.core.data.providers.ProviderCapability
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -31,10 +45,18 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import retrofit2.HttpException
-import java.io.File
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import okio.Path.Companion.toPath
 
 /**
  * Un mensaje dentro de la conversación del chat sobre la nota.
@@ -52,8 +74,11 @@ class ResultViewModel(
     private val noteRepository: NoteRepository,
     private val settingsRepository: SettingsRepository,
     private val labelRepository: LabelRepository,
-    private val appContext: Context
+    private val appContext: PlatformContext
 ) : ViewModel() {
+
+    /** Strings resolved through the platform (Android resources on androidMain). */
+    private val strings: AppStrings = appStrings(appContext)
 
     /**
      * Router de providers. Ver ProviderRouter para la lógica de fallback
@@ -74,7 +99,7 @@ class ResultViewModel(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    private var mediaPlayer: MediaPlayer? = null
+    private var mediaPlayer: AudioPlayerHandle? = null
     private var progressJob: Job? = null
 
     private val _isPlaying = MutableStateFlow(false)
@@ -127,8 +152,8 @@ class ResultViewModel(
         currentNote != null
             && currentNote.summary == null
             && currentNote.rawText.isNotBlank()
-            && currentNote.rawText != AudioRecorderManager.PENDING_TRANSCRIPTION
-            && !currentNote.rawText.startsWith(AudioRecorderManager.PHONE_TRANSCRIPTION_MARKER)
+            && currentNote.rawText != AudioMarkers.PENDING_TRANSCRIPTION
+            && !currentNote.rawText.startsWith(AudioMarkers.PHONE_TRANSCRIPTION_MARKER)
             && !loading
             && (!autoEnabled || failed)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -197,14 +222,14 @@ class ResultViewModel(
 
             if (fetchedNote != null) {
                 val rawText = fetchedNote.rawText
-                val hasPhoneMarker = rawText.startsWith(AudioRecorderManager.PHONE_TRANSCRIPTION_MARKER)
-                val isPending = rawText.isBlank() || rawText == AudioRecorderManager.PENDING_TRANSCRIPTION
+                val hasPhoneMarker = rawText.startsWith(AudioMarkers.PHONE_TRANSCRIPTION_MARKER)
+                val isPending = rawText.isBlank() || rawText == AudioMarkers.PENDING_TRANSCRIPTION
 
                 when {
                     hasPhoneMarker -> { /* nada — la UI maneja */ }
                     isPending && fetchedNote.audioPath != null -> transcribeAudio()
                     isPending && fetchedNote.audioPath == null -> {
-                        _error.value = appContext.getString(R.string.error_audio_not_found_pending)
+                        _error.value = strings.get("error_audio_not_found_pending")
                     }
                     rawText.isNotBlank() -> checkAndTriggerAutoProcess(fetchedNote)
                 }
@@ -243,8 +268,8 @@ class ResultViewModel(
         val currentNote = _note.value ?: return
         if (currentNote.summary != null) return
         if (currentNote.rawText.isBlank()) return
-        if (currentNote.rawText == AudioRecorderManager.PENDING_TRANSCRIPTION) return
-        if (currentNote.rawText.startsWith(AudioRecorderManager.PHONE_TRANSCRIPTION_MARKER)) return
+        if (currentNote.rawText == AudioMarkers.PENDING_TRANSCRIPTION) return
+        if (currentNote.rawText.startsWith(AudioMarkers.PHONE_TRANSCRIPTION_MARKER)) return
         if (_isLoading.value) return
 
         viewModelScope.launch {
@@ -267,50 +292,28 @@ class ResultViewModel(
      * ser compartido vía FileProvider. En API < 29 no se guarda en Documentos,
      * solo se comparte desde cache (comportamiento previo).
      */
-    fun shareBinotToDocuments(context: Context, onResult: (Uri?, String) -> Unit) {
+    fun shareBinotToDocuments(context: PlatformContext, onResult: (PlatformUri?, String) -> Unit) {
         val currentNote = _note.value
         if (currentNote == null) {
-            onResult(null, context.getString(R.string.error_note_empty))
+            onResult(null, strings.get("error_note_empty"))
             return
         }
         val colorsSnapshot = labelColors.value
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
-            _loadingMessage.value = context.getString(R.string.loading_generating_binot)
+            _loadingMessage.value = strings.get("loading_generating_binot")
 
-            // 1. Generamos el .binot en cache y obtenemos el FileProvider URI
-            //    para compartir (funciona en todas las versiones de Android).
-            val shareUri = ImportExportHelper.exportNoteToBinot(context, currentNote, colorsSnapshot)
-
-            // 2. Si estamos en API 29+, copiamos el cache file a Documentos
-            //    vía MediaStore. Este URI NO se comparte (el FileProvider URI
-            //    es más confiable para intents de share).
-            var savedToDocuments = false
-            if (shareUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val safeName = "${currentNote.title.ifBlank { "Obinot_Note" }}.binot"
-                savedToDocuments = ImportExportHelper
-                    .copyUriToDocuments(context, shareUri, safeName) != null
-            }
+            val outcome = exportNoteToBinotFile(context, currentNote, colorsSnapshot)
 
             _isLoading.value = false
             launch(Dispatchers.Main) {
-                if (shareUri != null) {
-                    // El mensaje refleja si se guardó o no en Documentos.
-                    // En API < 29 siempre es "file ready" porque no se
-                    // intenta guardar (no hay MediaStore.Files.getContentUri).
-                    val msg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        if (savedToDocuments) {
-                            context.getString(R.string.result_share_binot_saved)
-                        } else {
-                            context.getString(R.string.result_share_binot_not_saved)
-                        }
-                    } else {
-                        context.getString(R.string.error_file_ready)
-                    }
-                    onResult(shareUri, msg)
-                } else {
-                    onResult(null, context.getString(R.string.error_generate_binot_failed))
+                val msg = when {
+                    outcome.shareUri == null -> strings.get("error_generate_binot_failed")
+                    !outcome.attemptedSaveToDocuments -> strings.get("error_file_ready")
+                    outcome.savedToDocuments -> strings.get("result_share_binot_saved")
+                    else -> strings.get("result_share_binot_not_saved")
                 }
+                onResult(outcome.shareUri, msg)
             }
         }
     }
@@ -320,19 +323,19 @@ class ResultViewModel(
      * vía SAF CreateDocument, que ya preguntó al usuario dónde guardar). No
      * dispara ningún share intent.
      */
-    fun exportMarkdownToUri(context: Context, outputUri: Uri, onResult: (Boolean, String) -> Unit) {
+    fun exportMarkdownToUri(context: PlatformContext, outputUri: PlatformUri, onResult: (Boolean, String) -> Unit) {
         val currentNote = _note.value
         if (currentNote == null) {
-            onResult(false, context.getString(R.string.error_note_empty))
+            onResult(false, strings.get("error_note_empty"))
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val success = ImportExportHelper.exportNoteToMarkdownUri(context, currentNote, outputUri)
+            val success = exportNoteMarkdownToUri(context, currentNote, outputUri)
             launch(Dispatchers.Main) {
                 if (success) {
-                    onResult(true, context.getString(R.string.result_export_markdown_success))
+                    onResult(true, strings.get("result_export_markdown_success"))
                 } else {
-                    onResult(false, context.getString(R.string.result_export_markdown_failed))
+                    onResult(false, strings.get("result_export_markdown_failed"))
                 }
             }
         }
@@ -340,7 +343,7 @@ class ResultViewModel(
 
     fun updateTitle(newTitle: String) {
         val currentNote = _note.value ?: return
-        val updatedNote = currentNote.copy(title = newTitle, timestamp = System.currentTimeMillis())
+        val updatedNote = currentNote.copy(title = newTitle, timestamp = platformNowMillis())
         _note.value = updatedNote
         viewModelScope.launch { noteRepository.update(updatedNote) }
     }
@@ -351,7 +354,7 @@ class ResultViewModel(
             rawText = newRawText,
             originalRawText = null,
             summary = null,
-            timestamp = System.currentTimeMillis()
+            timestamp = platformNowMillis()
         )
         _note.value = updatedNote
         _processingFailed.value = false
@@ -363,19 +366,19 @@ class ResultViewModel(
 
     fun reanalyzeWithAI() {
         val currentNote = _note.value ?: return
-        val hasMarker = currentNote.rawText.startsWith(AudioRecorderManager.PHONE_TRANSCRIPTION_MARKER)
-        val isPending = currentNote.rawText == AudioRecorderManager.PENDING_TRANSCRIPTION
+        val hasMarker = currentNote.rawText.startsWith(AudioMarkers.PHONE_TRANSCRIPTION_MARKER)
+        val isPending = currentNote.rawText == AudioMarkers.PENDING_TRANSCRIPTION
         if (!hasMarker && !isPending) return
 
         if (currentNote.audioPath == null) {
-            _error.value = appContext.getString(R.string.error_no_audio_to_reanalyze)
+            _error.value = strings.get("error_no_audio_to_reanalyze")
             return
         }
 
         val updated = currentNote.copy(
-            rawText = AudioRecorderManager.PENDING_TRANSCRIPTION,
+            rawText = AudioMarkers.PENDING_TRANSCRIPTION,
             summary = null,
-            timestamp = System.currentTimeMillis()
+            timestamp = platformNowMillis()
         )
         _note.value = updated
         _processingFailed.value = false
@@ -385,34 +388,29 @@ class ResultViewModel(
         }
     }
 
-    fun replaceAudio(context: Context, newAudioUri: Uri, onResult: (Boolean) -> Unit) {
+    fun replaceAudio(context: PlatformContext, newAudioUri: PlatformUri, onResult: (Boolean) -> Unit) {
         val currentNote = _note.value
         if (currentNote == null) {
             onResult(false); return
         }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val audioDir = File(context.filesDir, "audio_records").apply { mkdirs() }
-                val newFile = File(audioDir, "RECORD_${System.currentTimeMillis()}.mp4")
-                context.contentResolver.openInputStream(newAudioUri)?.use { input ->
-                    newFile.outputStream().use { output -> input.copyTo(output) }
-                } ?: throw Exception("Could not open selected file")
-
-                currentNote.audioPath?.let { oldPath ->
-                    try { File(oldPath).delete() } catch (_: Exception) {}
-                }
+                val newPath = replaceAudioFile(
+                    context,
+                    newAudioUri,
+                    "RECORD_${platformNowMillis()}.mp4",
+                    currentNote.audioPath
+                )
 
                 val updated = currentNote.copy(
-                    audioPath = newFile.absolutePath,
-                    rawText = AudioRecorderManager.PENDING_TRANSCRIPTION,
+                    audioPath = newPath,
+                    rawText = AudioMarkers.PENDING_TRANSCRIPTION,
                     summary = null,
-                    timestamp = System.currentTimeMillis()
+                    timestamp = platformNowMillis()
                 )
                 _note.value = updated
                 _processingFailed.value = false
                 noteRepository.update(updated)
-
-
 
                 launch(Dispatchers.Main) {
                     onResult(true)
@@ -438,7 +436,7 @@ class ResultViewModel(
         }
 
         val newLabelString = if (currentLabels.isEmpty()) null else currentLabels.joinToString("|")
-        val updatedNote = currentNote.copy(label = newLabelString, timestamp = System.currentTimeMillis())
+        val updatedNote = currentNote.copy(label = newLabelString, timestamp = platformNowMillis())
         _note.value = updatedNote
 
         viewModelScope.launch(Dispatchers.IO) {
@@ -469,7 +467,7 @@ class ResultViewModel(
     fun restoreRawText() {
         val currentNote = _note.value ?: return
         if (currentNote.summary == null) return
-        val updatedNote = currentNote.copy(summary = null, timestamp = System.currentTimeMillis())
+        val updatedNote = currentNote.copy(summary = null, timestamp = platformNowMillis())
         _note.value = updatedNote
         _processingFailed.value = false
         viewModelScope.launch { noteRepository.update(updatedNote) }
@@ -489,7 +487,7 @@ class ResultViewModel(
         val trimmed = newCleanSummary.trimEnd()
         val newSummary = if (metaTag != null) "$trimmed\n\n$metaTag" else trimmed
 
-        val updated = currentNote.copy(summary = newSummary, timestamp = System.currentTimeMillis())
+        val updated = currentNote.copy(summary = newSummary, timestamp = platformNowMillis())
         _note.value = updated
         viewModelScope.launch { noteRepository.update(updated) }
     }
@@ -521,45 +519,41 @@ class ResultViewModel(
         val newClean = lines.joinToString("\n")
         val newSummary = if (metaTag != null) "$newClean\n\n$metaTag" else newClean
 
-        val updated = currentNote.copy(summary = newSummary, timestamp = System.currentTimeMillis())
+        val updated = currentNote.copy(summary = newSummary, timestamp = platformNowMillis())
         _note.value = updated
         viewModelScope.launch { noteRepository.update(updated) }
     }
 
     fun toggleAudio() {
         val path = _note.value?.audioPath ?: return
-        val file = File(path)
-        if (!file.exists()) {
-            _error.value = appContext.getString(R.string.error_audio_not_found_pending)
+        if (!localFileExists(path)) {
+            _error.value = strings.get("error_audio_not_found_pending")
             return
         }
 
         if (mediaPlayer == null) {
             try {
-                mediaPlayer = MediaPlayer().apply {
-                    setDataSource(path)
-                    prepare()
-                    setOnCompletionListener {
-                        _isPlaying.value = false
-                        _playbackProgress.value = 0f
-                        progressJob?.cancel()
-                    }
+                mediaPlayer = createAudioPlayer(path) {
+                    _isPlaying.value = false
+                    _playbackProgress.value = 0f
+                    progressJob?.cancel()
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
-                _error.value = appContext.getString(R.string.processing_failed, e.message ?: "")
+                _error.value = strings.get("processing_failed", e.message ?: "")
                 mediaPlayer?.release()
                 mediaPlayer = null
                 return
             }
         }
 
-        if (mediaPlayer?.isPlaying == true) {
-            mediaPlayer?.pause()
+        val player = mediaPlayer ?: return
+        if (player.isPlaying) {
+            player.pause()
             _isPlaying.value = false
             progressJob?.cancel()
         } else {
-            mediaPlayer?.start()
+            player.play()
             _isPlaying.value = true
             startProgressTracker()
         }
@@ -570,8 +564,8 @@ class ResultViewModel(
         progressJob = viewModelScope.launch {
             while (_isPlaying.value) {
                 mediaPlayer?.let {
-                    if (it.duration > 0) {
-                        val progress = it.currentPosition.toFloat() / it.duration.toFloat()
+                    if (it.durationMs > 0) {
+                        val progress = it.positionMs.toFloat() / it.durationMs.toFloat()
                         // Solo emitimos cuando el cambio es visible (> 0.5%),
                         // para no recomponer la UI diez veces por segundo.
                         if (kotlin.math.abs(progress - _playbackProgress.value) >= 0.005f) {
@@ -586,27 +580,24 @@ class ResultViewModel(
 
     fun seekAudio(progress: Float) {
         mediaPlayer?.let {
-            val seekTo = (it.duration * progress).toInt()
+            val seekTo = (it.durationMs * progress).toInt()
             it.seekTo(seekTo)
             _playbackProgress.value = progress
         }
     }
 
-    fun exportAudio(context: Context, uri: Uri, onResult: (String) -> Unit) {
+    fun exportAudio(context: PlatformContext, uri: PlatformUri, onResult: (String) -> Unit) {
         val path = _note.value?.audioPath
-        if (path == null || !File(path).exists()) {
-            onResult(context.getString(R.string.error_no_audio_to_reanalyze))
+        if (path == null || !localFileExists(path)) {
+            onResult(strings.get("error_no_audio_to_reanalyze"))
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val sourceFile = File(path)
-                context.contentResolver.openOutputStream(uri)?.use { output ->
-                    sourceFile.inputStream().use { input -> input.copyTo(output) }
-                }
-                launch(Dispatchers.Main) { onResult(context.getString(R.string.error_file_ready)) }
+                exportLocalFileToUri(context, path, uri)
+                launch(Dispatchers.Main) { onResult(strings.get("error_file_ready")) }
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onResult(context.getString(R.string.processing_failed, e.message ?: "")) }
+                launch(Dispatchers.Main) { onResult(strings.get("processing_failed", e.message ?: "")) }
             }
         }
     }
@@ -686,7 +677,7 @@ class ResultViewModel(
 
                 if (apiKeys.isEmpty()) {
                     launch(Dispatchers.Main) {
-                        _explainResult.value = appContext.getString(R.string.error_api_key_missing)
+                        _explainResult.value = strings.get("error_api_key_missing")
                         _isExplaining.value = false
                     }
                     return@launch
@@ -730,7 +721,7 @@ class ResultViewModel(
                 )
 
                 launch(Dispatchers.Main) {
-                    _explainResult.value = resultText?.trim() ?: appContext.getString(R.string.error_explain_failed)
+                    _explainResult.value = resultText?.trim() ?: strings.get("error_explain_failed")
                     _isExplaining.value = false
                 }
             } catch (e: Exception) {
@@ -755,26 +746,31 @@ class ResultViewModel(
         val currentJson = currentNote.highlightsInfo ?: "[]"
 
         try {
-            val jsonArray = JSONArray(currentJson)
+            val items = (Json.parseToJsonElement(currentJson) as JsonArray).toMutableList()
             var found = false
-            for (i in 0 until jsonArray.length()) {
-                val obj = jsonArray.getJSONObject(i)
-                val sameSpot = startIndex >= 0 && obj.optInt("start", -1) == startIndex && obj.optInt("line", -1) == lineIndex
-                val sameLegacyText = startIndex < 0 && obj.getString("text") == highlightText && obj.optInt("start", -1) < 0
+            for (i in items.indices) {
+                val obj = items[i] as? JsonObject ?: continue
+                val start = obj["start"].asIntOrNull() ?: -1
+                val line = obj["line"].asIntOrNull() ?: -1
+                val text = obj["text"].stringOrNull()
+                val sameSpot = startIndex >= 0 && start == startIndex && line == lineIndex
+                val sameLegacyText = startIndex < 0 && text == highlightText && start < 0
                 if (sameSpot || sameLegacyText) {
-                    obj.put("note", noteText)
-                    obj.put("text", highlightText)
-                    if (startIndex >= 0) {
-                        obj.put("line", lineIndex)
-                        obj.put("start", startIndex)
-                        obj.put("end", endIndex)
+                    items[i] = buildJsonObject {
+                        put("text", highlightText)
+                        put("note", noteText)
+                        if (startIndex >= 0) {
+                            put("line", lineIndex)
+                            put("start", startIndex)
+                            put("end", endIndex)
+                        }
                     }
                     found = true
                     break
                 }
             }
             if (!found) {
-                val newObj = JSONObject().apply {
+                items.add(buildJsonObject {
                     put("text", highlightText)
                     put("note", noteText)
                     if (startIndex >= 0) {
@@ -782,10 +778,9 @@ class ResultViewModel(
                         put("start", startIndex)
                         put("end", endIndex)
                     }
-                }
-                jsonArray.put(newObj)
+                })
             }
-            val updatedNote = currentNote.copy(highlightsInfo = jsonArray.toString(), timestamp = System.currentTimeMillis())
+            val updatedNote = currentNote.copy(highlightsInfo = JsonArray(items).toString(), timestamp = platformNowMillis())
             _note.value = updatedNote
             viewModelScope.launch { noteRepository.update(updatedNote) }
         } catch (e: Exception) { e.printStackTrace() }
@@ -795,16 +790,18 @@ class ResultViewModel(
         val currentNote = _note.value ?: return
         val currentJson = currentNote.highlightsInfo ?: return
         try {
-            val jsonArray = JSONArray(currentJson)
-            val newArray = JSONArray()
-            for (i in 0 until jsonArray.length()) {
-                val obj = jsonArray.getJSONObject(i)
-                val sameSpot = startIndex >= 0 && obj.optInt("start", -1) == startIndex && obj.optInt("line", -1) == lineIndex
-                val sameLegacyText = startIndex < 0 && obj.getString("text") == highlightText && obj.optInt("start", -1) < 0
-                if (!(sameSpot || sameLegacyText)) newArray.put(obj)
+            val array = Json.parseToJsonElement(currentJson) as JsonArray
+            val kept = array.filterNot { element ->
+                val obj = element as? JsonObject ?: return@filterNot false
+                val start = obj["start"].asIntOrNull() ?: -1
+                val line = obj["line"].asIntOrNull() ?: -1
+                val text = obj["text"].stringOrNull()
+                val sameSpot = startIndex >= 0 && start == startIndex && line == lineIndex
+                val sameLegacyText = startIndex < 0 && text == highlightText && start < 0
+                sameSpot || sameLegacyText
             }
-            val updatedString = if (newArray.length() == 0) null else newArray.toString()
-            val updatedNote = currentNote.copy(highlightsInfo = updatedString, timestamp = System.currentTimeMillis())
+            val updatedString = if (kept.isEmpty()) null else JsonArray(kept).toString()
+            val updatedNote = currentNote.copy(highlightsInfo = updatedString, timestamp = platformNowMillis())
             _note.value = updatedNote
             viewModelScope.launch { noteRepository.update(updatedNote) }
         } catch (e: Exception) { e.printStackTrace() }
@@ -827,18 +824,17 @@ class ResultViewModel(
 
             if (apiKeys.isEmpty()) {
                 launch(Dispatchers.Main) {
-                    _error.value = appContext.getString(R.string.error_api_key_required_transcribe)
+                    _error.value = strings.get("error_api_key_required_transcribe")
                     _isLoading.value = false
                 }
                 return@launch
             }
 
             try {
-                val originalFile = File(audioPath)
-                if (!originalFile.exists()) throw Exception(appContext.getString(R.string.error_audio_not_found_pending))
+                if (!localFileExists(audioPath)) throw Exception(strings.get("error_audio_not_found_pending"))
 
                 var transcript: String? = null
-                var fileToUpload = originalFile
+                var fileToUpload = audioPath
                 var workingNote = currentNote
                 val compressionMode = settingsRepository.autoCompressionModeFlow.first()
 
@@ -847,19 +843,20 @@ class ResultViewModel(
                 //    en vez de gastar minutos comprimiendo.
                 val groqLimit = 24L * 1024 * 1024
                 val targetSizeMB = if (compressionMode == 2) 15.0 else 24.0
-                val durationMs = getAudioDurationMs(originalFile)
-                val estimate = AudioCompressor.estimate(durationMs, originalFile.length(), groqLimit, targetSizeMB)
-                val fitsGroqRaw = originalFile.length() <= groqLimit
+                val durationMs = audioDurationMs(audioPath)
+                val originalSize = localFileSize(audioPath)
+                val estimate = AudioCompressor.estimate(durationMs, originalSize, groqLimit, targetSizeMB)
+                val fitsGroqRaw = originalSize <= groqLimit
 
                 if (provider == 1 && !fitsGroqRaw) {
-                    val msg = when {
-                        compressionMode == 0 -> R.string.error_file_exceeds_groq
-                        !estimate.canFitLimit -> R.string.error_audio_cannot_fit_groq
-                        else -> 0
+                    val msgKey = when {
+                        compressionMode == 0 -> "error_file_exceeds_groq"
+                        !estimate.canFitLimit -> "error_audio_cannot_fit_groq"
+                        else -> null
                     }
-                    if (msg != 0) {
+                    if (msgKey != null) {
                         launch(Dispatchers.Main) {
-                            _error.value = appContext.getString(msg)
+                            _error.value = strings.get(msgKey)
                             _isLoading.value = false
                         }
                         return@launch
@@ -869,28 +866,29 @@ class ResultViewModel(
                 // 1) COMPRESIÓN. Lo que se comprime es lo que se envía a los
                 //    modelos (cualquier provider) y REEMPLAZA al original en
                 //    la nota y en disco: así queda siempre el respaldo más barato.
-                if (compressionMode > 0 && estimate.worthCompressing && estimate.targetBitrate != null) {
-                    launch(Dispatchers.Main) { _loadingMessage.value = appContext.getString(R.string.loading_compressing) }
-                    val audioDir = File(appContext.filesDir, "audio_records").apply { mkdirs() }
-                    val outFile = File(audioDir, "RECORD_${System.currentTimeMillis()}.mp4")
-                    val result = AudioCompressor.compress(originalFile, outFile, estimate.targetBitrate) { percent ->
-                        launch(Dispatchers.Main) { _loadingMessage.value = appContext.getString(R.string.loading_compressing_pct, percent) }
+                val targetBitrate = estimate.targetBitrate
+                if (compressionMode > 0 && estimate.worthCompressing && targetBitrate != null) {
+                    launch(Dispatchers.Main) { _loadingMessage.value = strings.get("loading_compressing") }
+                    val audioDir = audioRecordsDirPath(appContext)
+                    val outPath = "$audioDir/RECORD_${platformNowMillis()}.mp4"
+                    val compressed = compressAudio(audioPath, outPath, targetBitrate) { percent ->
+                        launch(Dispatchers.Main) { _loadingMessage.value = strings.get("loading_compressing_pct", percent) }
                     }
-                    if (result is AudioCompressor.Result.Success && result.newSize in 1 until result.originalSize) {
-                        fileToUpload = result.outputFile
-                        workingNote = currentNote.copy(audioPath = result.outputFile.absolutePath)
+                    if (compressed != null && compressed.newSize in 1 until compressed.originalSize) {
+                        fileToUpload = compressed.outputPath
+                        workingNote = currentNote.copy(audioPath = compressed.outputPath)
                         _note.value = workingNote
                         noteRepository.update(workingNote)
-                        try { originalFile.delete() } catch (_: Exception) {}
+                        deleteLocalFile(audioPath)
                     } else {
-                        try { outFile.delete() } catch (_: Exception) {}
+                        deleteLocalFile(outPath)
                     }
                 }
 
                 // 2) Groq solo: si aun comprimido no entra, error claro.
-                if (provider == 1 && fileToUpload.length() > groqLimit) {
+                if (provider == 1 && localFileSize(fileToUpload) > groqLimit) {
                     launch(Dispatchers.Main) {
-                        _error.value = appContext.getString(R.string.error_audio_cannot_fit_groq)
+                        _error.value = strings.get("error_audio_cannot_fit_groq")
                         _isLoading.value = false
                     }
                     return@launch
@@ -899,25 +897,25 @@ class ResultViewModel(
                 // 3) Provider preferido (ya con el tamaño final): lo que entra
                 //    en Groq va a Groq; lo demás a Gemini (que queda reservado
                 //    para audio grande y no gasta cuota en lo corto).
-                val audioTask = if (fileToUpload.length() <= groqLimit) MixTask.SHORT_AUDIO else MixTask.LONG_AUDIO
+                val audioTask = if (localFileSize(fileToUpload) <= groqLimit) MixTask.SHORT_AUDIO else MixTask.LONG_AUDIO
                 val preferred: String? = pickPreferredProvider(provider, audioTask)
 
-                val loadingMsgRes = if (preferred == "groq" || provider == 1) {
-                    R.string.loading_transcribing_groq
+                val loadingMsgKey = if (preferred == "groq" || provider == 1) {
+                    "loading_transcribing_groq"
                 } else {
-                    R.string.loading_uploading_google
+                    "loading_uploading_google"
                 }
-                launch(Dispatchers.Main) { _loadingMessage.value = appContext.getString(loadingMsgRes) }
+                launch(Dispatchers.Main) { _loadingMessage.value = strings.get(loadingMsgKey) }
 
                 transcript = router.transcribeWithFallback(
                     apiKeys = apiKeys,
-                    audioFile = fileToUpload,
+                    audioFile = fileToUpload.toPath(),
                     preferredProviderId = preferred
                 )
 
                 launch(Dispatchers.Main) {
                     if (transcript != null && !transcript.contains("[No speech detected]")) {
-                        val updatedNote = workingNote.copy(rawText = transcript, timestamp = System.currentTimeMillis())
+                        val updatedNote = workingNote.copy(rawText = transcript, timestamp = platformNowMillis())
                         _note.value = updatedNote
                         noteRepository.update(updatedNote)
 
@@ -941,9 +939,9 @@ class ResultViewModel(
                             }
                         }
                     } else if (transcript?.contains("[No speech detected]") == true) {
-                        _error.value = appContext.getString(R.string.error_no_speech_detected)
+                        _error.value = strings.get("error_no_speech_detected")
                     } else {
-                        _error.value = appContext.getString(R.string.error_ai_empty_transcript)
+                        _error.value = strings.get("error_ai_empty_transcript")
                     }
                     _isLoading.value = false
                 }
@@ -953,18 +951,6 @@ class ResultViewModel(
                     _isLoading.value = false
                 }
             }
-        }
-    }
-
-    private fun getAudioDurationMs(file: File): Long {
-        return try {
-            val retriever = MediaMetadataRetriever()
-            retriever.setDataSource(file.absolutePath)
-            val durationStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-            retriever.release()
-            durationStr?.toLongOrNull() ?: 0L
-        } catch (e: Exception) {
-            0L
         }
     }
 
@@ -1016,7 +1002,7 @@ class ResultViewModel(
         _isLoading.value = true
         _error.value = null
         _processingFailed.value = false
-        _loadingMessage.value = appContext.getString(R.string.loading_ai_structuring)
+        _loadingMessage.value = strings.get("loading_ai_structuring")
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -1024,7 +1010,7 @@ class ResultViewModel(
 
                 if (apiKeys.isEmpty()) {
                     launch(Dispatchers.Main) {
-                        _error.value = appContext.getString(R.string.error_api_key_required_engine)
+                        _error.value = strings.get("error_api_key_required_engine")
                         _processingFailed.value = true
                         _isLoading.value = false
                     }
@@ -1106,11 +1092,11 @@ class ResultViewModel(
                         // se deriva del MaterialTheme en el renderer, no del texto.
                         val finalOutput = cleanedText + "\n\n" + metaTag
 
-                        val updatedNote = currentNote.copy(summary = finalOutput, colorSpans = null, timestamp = System.currentTimeMillis())
+                        val updatedNote = currentNote.copy(summary = finalOutput, colorSpans = null, timestamp = platformNowMillis())
                         _note.value = updatedNote
                         noteRepository.update(updatedNote)
                     } else {
-                        _error.value = appContext.getString(R.string.error_ai_empty_text)
+                        _error.value = strings.get("error_ai_empty_text")
                         _processingFailed.value = true
                     }
                     _isLoading.value = false
@@ -1125,8 +1111,9 @@ class ResultViewModel(
         }
     }
 
-    private fun handleExceptionError(e: Exception): String {
-        if (e is HttpException) {
+    private suspend fun handleExceptionError(e: Exception): String {
+        val status = e.httpStatusOrNull()
+        if (status != null) {
             // Prioridad 1: mensaje del servidor. Suele ser específico (quota
             // de modelo, país bloqueado, key deshabilitada, etc.) y nos da
             // contexto que un código numérico no da. Si el server no manda
@@ -1135,25 +1122,26 @@ class ResultViewModel(
             if (!serverMsg.isNullOrBlank()) {
                 return serverMsg
             }
-            return when (e.code()) {
-                400 -> appContext.getString(R.string.http_400)
-                401 -> appContext.getString(R.string.http_401)
-                402 -> appContext.getString(R.string.http_402)
-                403 -> appContext.getString(R.string.http_403)
-                404 -> appContext.getString(R.string.http_404)
-                408 -> appContext.getString(R.string.http_408)
-                413 -> appContext.getString(R.string.http_413)
-                415 -> appContext.getString(R.string.http_415)
-                422 -> appContext.getString(R.string.http_422)
-                429 -> appContext.getString(R.string.http_429)
-                500 -> appContext.getString(R.string.http_500)
-                502 -> appContext.getString(R.string.http_502)
-                503 -> appContext.getString(R.string.http_503)
-                504 -> appContext.getString(R.string.http_504)
-                else -> appContext.getString(R.string.http_generic, e.code())
+            val key = when (status) {
+                400 -> "http_400"
+                401 -> "http_401"
+                402 -> "http_402"
+                403 -> "http_403"
+                404 -> "http_404"
+                408 -> "http_408"
+                413 -> "http_413"
+                415 -> "http_415"
+                422 -> "http_422"
+                429 -> "http_429"
+                500 -> "http_500"
+                502 -> "http_502"
+                503 -> "http_503"
+                504 -> "http_504"
+                else -> null
             }
+            return if (key != null) strings.get(key) else strings.get("http_generic", status)
         }
-        return appContext.getString(R.string.processing_failed, e.message ?: "")
+        return strings.get("processing_failed", e.message ?: "")
     }
 
     /**
@@ -1167,15 +1155,16 @@ class ResultViewModel(
      * (una HTML de error, un stacktrace, etc.). El stream del errorBody se
      * consume una sola vez, así que la llamada se hace desde acá sin riesgo.
      */
-    private fun extractServerErrorMessage(e: HttpException): String? {
+    private suspend fun extractServerErrorMessage(e: Throwable): String? {
         return try {
-            val body = e.response()?.errorBody()?.string() ?: return null
+            val body = e.httpErrorBodyOrNull() ?: return null
             if (body.isBlank()) return null
             val parsed = try {
-                val json = JSONObject(body)
-                json.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
-                    ?: json.optString("message").takeIf { it.isNotBlank() }
-                    ?: json.optString("detail").takeIf { it.isNotBlank() }
+                val root = Json.parseToJsonElement(body) as? JsonObject
+                    ?: throw IllegalArgumentException("not a JSON object")
+                (root["error"] as? JsonObject)?.get("message").stringOrNull()?.takeIf { it.isNotBlank() }
+                    ?: root["message"].stringOrNull()?.takeIf { it.isNotBlank() }
+                    ?: root["detail"].stringOrNull()?.takeIf { it.isNotBlank() }
             } catch (ex: Exception) {
                 body.takeIf { it.length < 200 && !it.trimStart().startsWith("<") }
             }
@@ -1218,7 +1207,7 @@ class ResultViewModel(
                     launch(Dispatchers.Main) {
                         _chatMessages.value = _chatMessages.value + ChatMessage(
                             "assistant",
-                            appContext.getString(R.string.error_api_key_missing)
+                            strings.get("error_api_key_missing")
                         )
                         _isChatSending.value = false
                         persistChatHistory()
@@ -1337,7 +1326,7 @@ class ResultViewModel(
 
                 launch(Dispatchers.Main) {
                     val reply = if (responseText.isNullOrBlank()) {
-                        appContext.getString(R.string.error_ai_empty_text)
+                        strings.get("error_ai_empty_text")
                     } else {
                         responseText
                     }
@@ -1433,18 +1422,14 @@ class ResultViewModel(
         private fun parseChatHistory(json: String?): List<ChatMessage> {
             if (json.isNullOrBlank() || json == "[]") return emptyList()
             return try {
-                val array = JSONArray(json)
-                val list = mutableListOf<ChatMessage>()
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    list.add(
-                        ChatMessage(
-                            role = obj.optString("role", "assistant"),
-                            content = obj.optString("content", "")
-                        )
+                val array = Json.parseToJsonElement(json) as JsonArray
+                array.mapNotNull { element ->
+                    val obj = element as? JsonObject ?: return@mapNotNull null
+                    ChatMessage(
+                        role = obj["role"].stringOrNull() ?: "assistant",
+                        content = obj["content"].stringOrNull() ?: ""
                     )
                 }
-                list
             } catch (e: Exception) {
                 e.printStackTrace()
                 emptyList()
@@ -1455,15 +1440,14 @@ class ResultViewModel(
         private fun chatHistoryToJson(messages: List<ChatMessage>): String? {
             if (messages.isEmpty()) return null
             return try {
-                val array = JSONArray()
-                messages.forEach { msg ->
-                    val obj = JSONObject().apply {
-                        put("role", msg.role)
-                        put("content", msg.content)
+                buildJsonArray {
+                    messages.forEach { msg ->
+                        addJsonObject {
+                            put("role", msg.role)
+                            put("content", msg.content)
+                        }
                     }
-                    array.put(obj)
-                }
-                array.toString()
+                }.toString()
             } catch (e: Exception) {
                 e.printStackTrace()
                 null
@@ -1475,13 +1459,15 @@ class ResultViewModel(
             repository: NoteRepository,
             settingsRepository: SettingsRepository,
             labelRepository: LabelRepository,
-            appContext: Context
-        ): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return ResultViewModel(noteId, repository, settingsRepository, labelRepository, appContext) as T
-                }
+            appContext: PlatformContext
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                ResultViewModel(noteId, repository, settingsRepository, labelRepository, appContext)
             }
+        }
     }
 }
+
+private fun JsonElement?.stringOrNull(): String? = (this as? JsonPrimitive)?.contentOrNull
+
+private fun JsonElement?.asIntOrNull(): Int? = (this as? JsonPrimitive)?.intOrNull

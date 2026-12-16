@@ -2,7 +2,7 @@ package com.obinot.app.data.providers
 
 import com.obinot.core.data.providers.ProviderCapability
 import com.obinot.core.data.providers.ProviderModel
-import java.io.File
+import okio.Path
 
 /**
  * Contrato que todo provider de IA tiene que cumplir.
@@ -11,9 +11,9 @@ import java.io.File
  * no navegan. Solo reciben una api key y los datos, hacen la request, y
  * devuelven texto o tiran excepción.
  *
- * El manejo de errores de red queda afuera: Retrofit tira HttpException en
- * respuestas non-2xx y IOException en fallos de red. El router los captura
- * y decide si reintentar con otro provider.
+ * El manejo de errores de red queda afuera: el cliente HTTP (Ktor) tira una
+ * ResponseException en respuestas non-2xx e IOException en fallos de red. El
+ * router los captura y decide si reintentar con otro provider.
  *
  * IMPORTANTE: el método transcribe() devuelve null cuando el provider
  * "legítimamente" no puede transcribir (ej: un provider sin modelo de
@@ -63,8 +63,8 @@ abstract class AiProvider {
      * de su API.
      *
      * Devuelve el texto plano de la respuesta, o null si la respuesta vino
-     * vacía. Tira HttpException en errores HTTP (4xx/5xx) e IOException en
-     * fallos de red.
+     * vacía. Tira excepción HTTP en errores 4xx/5xx e IOException en fallos
+     * de red.
      */
     abstract suspend fun generateText(
         apiKey: String,
@@ -83,12 +83,12 @@ abstract class AiProvider {
      * [audioFile] es el archivo local listo para subir. El caller se
      * encarga de comprimirlo si excede el límite del provider.
      *
-     * Tira HttpException en errores HTTP (413 = muy grande, 429 = rate
+     * Tira excepción HTTP en errores 4xx/5xx (413 = muy grande, 429 = rate
      * limit, etc.) e IOException en fallos de red.
      */
     abstract suspend fun transcribe(
         apiKey: String,
         model: ProviderModel,
-        audioFile: File
+        audioFile: Path
     ): String?
 }

@@ -74,7 +74,8 @@ import com.obinot.core.data.api.GenerateContentRequest
 import com.obinot.core.data.api.GroqChatRequest
 import com.obinot.core.data.api.GroqMessage
 import com.obinot.core.data.api.Part
-import com.obinot.app.data.RetrofitClient
+import com.obinot.app.data.providers.ProviderHttp
+import com.obinot.app.data.providers.httpStatusOrNull
 import com.obinot.app.data.SettingsRepository
 import com.obinot.app.ui.components.AppLanguage
 import com.obinot.app.ui.components.BouncyButton
@@ -87,7 +88,6 @@ import com.obinot.app.ui.components.displayLabel
 import com.obinot.app.viewmodel.SettingsViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import retrofit2.HttpException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -215,7 +215,7 @@ fun OnboardingScreen(
                                             val req = GenerateContentRequest(
                                                 contents = listOf(Content(parts = listOf(Part(text = "hi"))))
                                             )
-                                            RetrofitClient.service.generateContent(
+                                            ProviderHttp.geminiGenerateContent(
                                                 model = "gemini-3.5-flash-lite",
                                                 apiKey = cleanKey,
                                                 request = req
@@ -225,7 +225,7 @@ fun OnboardingScreen(
                                                 model = "llama-3.1-8b-instant",
                                                 messages = listOf(GroqMessage(role = "user", content = "hi"))
                                             )
-                                            RetrofitClient.groqService.generateContent("Bearer $cleanKey", req)
+                                            ProviderHttp.groqChatCompletion(apiKey = cleanKey, request = req)
                                         }
 
                                         delay(800)
@@ -233,14 +233,15 @@ fun OnboardingScreen(
                                         mood = MOOD_CELEBRATE
                                     } catch (e: Exception) {
                                         delay(800)
-                                        if (e is HttpException && aiProvider == 1 && (e.code() == 400 || e.code() == 404 || e.code() == 422)) {
+                                        val httpStatus = e.httpStatusOrNull()
+                                        if (httpStatus != null && aiProvider == 1 && (httpStatus == 400 || httpStatus == 404 || httpStatus == 422)) {
                                             keyState = KeyVerificationState.SUCCESS
                                             mood = MOOD_CELEBRATE
                                         } else {
                                             keyState = KeyVerificationState.ERROR
                                             mood = MOOD_WARNING
-                                            keyErrorMessage = when (e) {
-                                                is HttpException -> when (e.code()) {
+                                            keyErrorMessage = when {
+                                                httpStatus != null -> when (httpStatus) {
                                                     400 -> if (aiProvider == 0) {
                                                         context.getString(R.string.onboarding_error_400_gemini)
                                                     } else {
@@ -249,9 +250,12 @@ fun OnboardingScreen(
                                                     401 -> context.getString(R.string.onboarding_error_401)
                                                     403 -> context.getString(R.string.onboarding_error_403)
                                                     429 -> context.getString(R.string.onboarding_error_429)
-                                                    else -> context.getString(R.string.onboarding_error_server_code, e.code())
+                                                    else -> context.getString(R.string.onboarding_error_server_code, httpStatus)
                                                 }
-                                                is UnknownHostException, is ConnectException, is SocketTimeoutException ->
+                                                e is UnknownHostException || e is ConnectException || e is SocketTimeoutException ||
+                                                    e is io.ktor.client.plugins.HttpRequestTimeoutException ||
+                                                    e is io.ktor.client.network.sockets.ConnectTimeoutException ||
+                                                    e is io.ktor.client.network.sockets.SocketTimeoutException ->
                                                     context.getString(R.string.onboarding_error_network)
                                                 else -> context.getString(
                                                     R.string.onboarding_error_unexpected,

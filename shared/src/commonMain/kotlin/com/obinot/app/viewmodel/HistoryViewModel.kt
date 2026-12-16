@@ -1,16 +1,16 @@
 package com.obinot.app.viewmodel
 
-import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.obinot.core.data.api.GithubRelease
 import com.obinot.app.data.LabelEntity
 import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
-import com.obinot.app.data.RetrofitClient
+import com.obinot.app.data.providers.ProviderHttp
 import com.obinot.core.data.TextChunker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,8 +24,10 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.io.File
-import java.io.FileOutputStream
+import com.obinot.app.data.platformNowMillis
+import com.obinot.app.platform.PlatformContext
+import com.obinot.app.platform.PlatformUri
+import com.obinot.app.platform.copyUriToCacheFile
 
 class HistoryViewModel(
     private val repository: NoteRepository,
@@ -224,7 +226,7 @@ class HistoryViewModel(
                     existingLabels.add(cleanLabel)
                     repository.update(sysNote.copy(
                         rawText = existingLabels.joinToString("|"),
-                        timestamp = System.currentTimeMillis()
+                        timestamp = platformNowMillis()
                     ))
                 }
             } else {
@@ -232,7 +234,7 @@ class HistoryViewModel(
                     title = "[[BINOT_SYSTEM_LABELS]]",
                     rawText = cleanLabel,
                     summary = null,
-                    timestamp = System.currentTimeMillis()
+                    timestamp = platformNowMillis()
                 )
                 repository.insert(newSysNote)
             }
@@ -255,7 +257,7 @@ class HistoryViewModel(
                     val updatedLabels = labels.map { if (it == cleanOld) cleanNew else it }.distinct()
                     repository.update(note.copy(
                         label = updatedLabels.joinToString("|"),
-                        timestamp = System.currentTimeMillis()
+                        timestamp = platformNowMillis()
                     ))
                 }
             }
@@ -267,7 +269,7 @@ class HistoryViewModel(
                     existingLabels.add(cleanNew)
                     repository.update(sysNote.copy(
                         rawText = existingLabels.joinToString("|"),
-                        timestamp = System.currentTimeMillis()
+                        timestamp = platformNowMillis()
                     ))
                 }
             }
@@ -300,7 +302,7 @@ class HistoryViewModel(
                     val newLabelString = if (updatedLabels.isEmpty()) null else updatedLabels.joinToString("|")
                     repository.update(note.copy(
                         label = newLabelString,
-                        timestamp = System.currentTimeMillis()
+                        timestamp = platformNowMillis()
                     ))
                 }
             }
@@ -314,7 +316,7 @@ class HistoryViewModel(
                     } else {
                         repository.update(sysNote.copy(
                             rawText = existingLabels.joinToString("|"),
-                            timestamp = System.currentTimeMillis()
+                            timestamp = platformNowMillis()
                         ))
                     }
                 }
@@ -336,7 +338,7 @@ class HistoryViewModel(
         if (_latestRelease.value != null) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val release = RetrofitClient.githubService.getLatestRelease()
+                val release = ProviderHttp.githubLatestRelease()
                 if (isVersionGreater(release.tag_name, currentVersion)) {
                     _latestRelease.value = release
                 }
@@ -436,18 +438,13 @@ class HistoryViewModel(
         }
     }
 
-    fun importAudio(context: Context, uri: Uri, onResult: (Int) -> Unit) {
+    fun importAudio(context: PlatformContext, uri: PlatformUri, onResult: (Int) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val inputStream = context.contentResolver.openInputStream(uri)
-                val fileName = "Binot_Import_${System.currentTimeMillis()}.mp3"
-                val file = File(context.cacheDir, fileName)
-                val outputStream = FileOutputStream(file)
-                inputStream?.copyTo(outputStream)
-                inputStream?.close()
-                outputStream.close()
+                val fileName = "Binot_Import_${platformNowMillis()}.mp3"
+                val path = copyUriToCacheFile(context, uri, fileName)
 
-                val note = NoteEntity(title = "Imported Audio", rawText = "", summary = null, audioPath = file.absolutePath)
+                val note = NoteEntity(title = "Imported Audio", rawText = "", summary = null, audioPath = path)
                 val id = repository.insert(note).toInt()
                 launch(Dispatchers.Main) { onResult(id) }
             } catch (e: Exception) { e.printStackTrace() }
@@ -458,13 +455,9 @@ class HistoryViewModel(
         fun provideFactory(
             repository: NoteRepository,
             labelRepository: LabelRepository
-        ): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return HistoryViewModel(repository, labelRepository) as T
-                }
-            }
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer { HistoryViewModel(repository, labelRepository) }
+        }
     }
 }
 

@@ -1,6 +1,5 @@
 package com.obinot.app.data
 
-import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -22,13 +21,12 @@ import androidx.room.PrimaryKey
         Index(value = ["title"], name = "index_notes_title")
     ]
 )
-@Immutable
 data class NoteEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val title: String,
     val rawText: String,
     val summary: String?,
-    val timestamp: Long = System.currentTimeMillis(),
+    val timestamp: Long = platformNowMillis(),
     val isPinned: Boolean = false,
     val audioPath: String? = null,
     val label: String? = null,

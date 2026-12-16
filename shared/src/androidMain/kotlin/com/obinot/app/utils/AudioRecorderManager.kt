@@ -41,7 +41,7 @@ import kotlin.random.Random
  * El [SpeechRecognizer] en modo 1 es best-effort incluso cuando está habilitado:
  * si falla, la grabación continúa sin interrupciones.
  */
-class AudioRecorderManager(private val context: Context) {
+class AudioRecorderManager(private val context: Context) : AudioRecorder {
 
     companion object {
         private const val TAG = "AudioRecorderManager"
@@ -66,13 +66,13 @@ class AudioRecorderManager(private val context: Context) {
     private var amplitudeJob: Job? = null
 
     private val _isRecording = MutableStateFlow(false)
-    val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
+    override val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
 
     private val _amplitude = MutableStateFlow(0f)
-    val amplitude: StateFlow<Float> = _amplitude.asStateFlow()
+    override val amplitude: StateFlow<Float> = _amplitude.asStateFlow()
 
     private val _recognizedText = MutableStateFlow("")
-    val recognizedText: StateFlow<String> = _recognizedText.asStateFlow()
+    override val recognizedText: StateFlow<String> = _recognizedText.asStateFlow()
 
     @Volatile
     private var isPaused = false
@@ -179,10 +179,10 @@ class AudioRecorderManager(private val context: Context) {
      * @param liveTranscriptEnabled si true, corre el SpeechRecognizer en paralelo
      *   durante Accurate para mostrar texto en vivo. Default false.
      */
-    fun startRecording(
-        isEmulator: Boolean = false,
-        mode: Int = 0,
-        liveTranscriptEnabled: Boolean = false
+    override fun startRecording(
+        isEmulator: Boolean,
+        mode: Int,
+        liveTranscriptEnabled: Boolean
     ) {
         if (_isRecording.value) return
 
@@ -252,7 +252,7 @@ class AudioRecorderManager(private val context: Context) {
         }
     }
 
-    fun pauseRecording() {
+    override fun pauseRecording() {
         if (!_isRecording.value || isPaused) return
         isPaused = true
 
@@ -269,7 +269,7 @@ class AudioRecorderManager(private val context: Context) {
         _amplitude.value = 0f
     }
 
-    fun resumeRecording() {
+    override fun resumeRecording() {
         if (!_isRecording.value || !isPaused) return
         isPaused = false
 
@@ -408,7 +408,7 @@ class AudioRecorderManager(private val context: Context) {
      * Detiene la grabación y devuelve el path del audio si se guardó.
      * En modo Fast, devuelve null.
      */
-    fun stopRecording(): String? {
+    override fun stopRecording(): String? {
         _isRecording.value = false
         isPaused = false
         amplitudeJob?.cancel()
