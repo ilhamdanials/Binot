@@ -93,11 +93,56 @@ workflows:
           zip -qry ../Obinot-unsigned.ipa Payload
           ls -lh ../Obinot-unsigned.ipa
 
-      # App Preview needs a simulator .app artifact to show the "Quick Launch"
-      # button (in-browser iOS Simulator, Teams/pay-as-you-go accounts only).
+    artifacts:
+      - iosApp/build/Obinot-unsigned.ipa
+
+  ios-simulator:
+    name: Obinot iOS (Simulator / App Preview)
+    # Only builds the simulator .app used by Codemagic App Preview (Quick
+    # Launch in the browser; App Preview is a Teams feature).
+    instance_type: mac_mini_m4
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      java: 21
+      vars:
+        GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true -Dorg.gradle.parallel=true"
+    cache:
+      cache_paths:
+        - ~/.gradle
+        - ~/.konan
+        - ~/gradle-9.7.1
+    scripts:
+      - name: Install tools (xcodegen + pinned Gradle 9.7.1)
+        script: |
+          set -e
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          GRADLE_VERSION=9.7.1
+          if [ ! -x "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" ]; then
+            curl -sSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+            unzip -q /tmp/gradle.zip -d "$HOME"
+          fi
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "PATH=$HOME/gradle-${GRADLE_VERSION}/bin:$PATH" >> "$CM_ENV"
+          fi
+          if [ -w /usr/local/bin ]; then
+            ln -sf "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle || true
+          fi
+          "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" --version | head -6
+
+      - name: Generate Xcode project
+        script: |
+          set -e
+          cd iosApp
+          xcodegen generate
+
       - name: Build simulator app (App Preview)
         script: |
           set -e
+          # arm64 only: :shared has no iosX64 target (CMP 1.13 ships no ios_x64
+          # artifacts) and a generic iOS Simulator destination would otherwise
+          # request ARCHS="arm64 x86_64" -> Gradle fails with
+          # "Unknown iOS simulator arch: 'x86_64'".
           xcodebuild \
             -project iosApp/Obinot.xcodeproj \
             -scheme Obinot \
@@ -105,11 +150,14 @@ workflows:
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath iosApp/build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES \
+            EXCLUDED_ARCHS=x86_64 \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
             build
+          ls -d iosApp/build/Build/Products/Debug-iphonesimulator/Obinot.app
     artifacts:
-      - iosApp/build/Obinot-unsigned.ipa
       - iosApp/build/Build/Products/Debug-iphonesimulator/Obinot.app
 
   android-apk:
