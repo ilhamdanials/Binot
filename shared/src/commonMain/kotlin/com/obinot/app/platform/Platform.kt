@@ -8,8 +8,14 @@ import com.obinot.app.data.NoteEntity
  */
 expect abstract class PlatformContext
 
-/** Android `android.net.Uri` on androidMain (actual typealias); opaque on other targets. */
-expect abstract class PlatformUri
+/**
+ * Android `android.net.Uri` on androidMain (actual typealias); opaque on other targets.
+ * The explicit abstract `toString()` is needed because `android.net.Uri` declares it abstract
+ * (expect/actual modalities must match).
+ */
+expect abstract class PlatformUri {
+    abstract override fun toString(): String
+}
 
 /** Resolves user-facing strings without depending on Android resources. */
 interface AppStrings {

@@ -30,7 +30,7 @@ actual suspend fun writeBackupZip(
     labelsJson: String,
     settingsJson: String,
     formatVersion: Int
-) = withContext(Dispatchers.IO) {
+): Unit = withContext(Dispatchers.IO) {
     val adapter = notesAdapter()
     context.contentResolver.openOutputStream(uri)?.use { outputStream ->
         ZipOutputStream(outputStream).use { zos ->
@@ -62,13 +62,14 @@ actual suspend fun writeBackupZip(
             writeBytesToZip(zos, "obinot_backup_meta.json", metaObj.toString().toByteArray(Charsets.UTF_8))
         }
     }
+    Unit
 }
 
 actual suspend fun writeLegacyBackupZip(
     context: PlatformContext,
     uri: PlatformUri,
     notes: List<NoteEntity>
-) = withContext(Dispatchers.IO) {
+): Unit = withContext(Dispatchers.IO) {
     val adapter = notesAdapter()
     context.contentResolver.openOutputStream(uri)?.use { outputStream ->
         ZipOutputStream(outputStream).use { zos ->
@@ -90,6 +91,7 @@ actual suspend fun writeLegacyBackupZip(
             }
         }
     }
+    Unit
 }
 
 private fun writeBytesToZip(zos: ZipOutputStream, entryName: String, data: ByteArray) {

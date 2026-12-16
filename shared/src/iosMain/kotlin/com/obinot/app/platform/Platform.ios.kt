@@ -9,7 +9,9 @@ import com.obinot.app.data.NoteEntity
  */
 
 actual abstract class PlatformContext
-actual abstract class PlatformUri
+actual abstract class PlatformUri {
+    actual abstract override fun toString(): String
+}
 
 private object IosAppStrings : AppStrings {
     override fun get(key: String, vararg args: Any?): String = key
