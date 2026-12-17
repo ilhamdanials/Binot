@@ -31,7 +31,7 @@
 
 ## What is Obinot?
 
-Obinot is a native Android app that turns spoken words into clean, structured Markdown notes. Speak naturally and let AI tidy, summarize, analyze, or translate the result — all stored locally, all under your control.
+Obinot is a native Android and iOS app (Kotlin Multiplatform + Compose Multiplatform) that turns spoken words into clean, structured Markdown notes. Speak naturally and let AI tidy, summarize, analyze, or translate the result — all stored locally, all under your control.
 
 It is a community-maintained fork of [Binot](https://github.com/DENSLnetion/Binot), originally created by **[@DENSLnetion](https://github.com/DENSLnetion)** and released under the MIT License. The original stopped working when AI providers retired the hardcoded model names. This fork migrates to current models, adopts Material 3 Expressive, and adds quality-of-life features.
 
@@ -82,6 +82,10 @@ Notes, audio, labels, preferences, and any AI chat history saved with notes are 
 ## Download
 
 Latest APK: [github.com/LexicoON/Obinot/releases](https://github.com/LexicoON/Obinot/releases) — ships as `Obinot-vX.Y.Z.apk`.
+
+iOS: same Releases page, `Obinot-vX.Y.Z-ios-unsigned.ipa` (unsigned — install with AltStore, SideStore or your sideload tool; updates are manual).
+
+Some options are Android-only for now and stay hidden on iOS: Fast mode, live transcript, background recording, the custom picker sheet and the in-app language override.
 
 Website: [lexicoon.github.io/Obinot](https://lexicoon.github.io/Obinot/)
 
@@ -138,7 +142,7 @@ The **original Binot codebase** remains under the **MIT License** (Copyright © 
 Obinot also bundles third-party libraries under their own permissive licenses:
 - **[RaTeX](https://github.com/erweixin/RaTeX)** — MIT License. Native LaTeX rendering engine (Rust core + Android JNI bindings), used for block and inline math.
 - **[mermaid-svg](https://github.com/xmiksay/mermaid)** — MIT License. Native Rust Mermaid → SVG renderer used by `rust/obinot-diagrams`, so diagrams are rendered on-device without a WebView or JavaScript runtime.
-- **Jetpack Compose, Room, Retrofit, Moshi, Coil, MaterialKolor, and other AndroidX / Kotlin libraries** — Apache License 2.0 or MIT, as declared by their respective maintainers.
+- **Ktor, kotlinx.serialization, Compose Multiplatform, Room, DataStore, Coil 3, MaterialKolor, and other AndroidX / Kotlin libraries** — Apache License 2.0 or MIT, as declared by their respective maintainers.
 
 This project is a fork of [Binot](https://github.com/DENSLnetion/Binot), originally created by [DENSLnetion](https://github.com/DENSLnetion). The original was released under MIT, and that license is preserved in full. We are deeply grateful to DENSLnetion for creating Binot and releasing it under an open license, which made this fork possible.
 
