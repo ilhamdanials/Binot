@@ -116,9 +116,8 @@ fun RecordScreen(
 
     val isRecording by viewModel.isRecording.collectAsState()
     val isPaused by viewModel.isPaused.collectAsState()
-    val amplitude by viewModel.amplitude.collectAsState()
     val recognizedText by viewModel.recognizedText.collectAsState()
-    val recordingSeconds by viewModel.recordingSeconds.collectAsState()
+    val recordingSecondsState = viewModel.recordingSeconds.collectAsState()
     val recentNotes by viewModel.recentNotes.collectAsState()
     val liveTranscriptEnabled by viewModel.liveTranscriptEnabled.collectAsState()
 
@@ -177,10 +176,6 @@ fun RecordScreen(
             }
         }
     }
-
-    val minutes = (recordingSeconds / 60).toString().padStart(2, '0')
-    val seconds = (recordingSeconds % 60).toString().padStart(2, '0')
-    val timeString = "$minutes:$seconds"
 
     val topInsets = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
     val safeTopMargin = if (topInsets < 24.dp) 24.dp else topInsets
@@ -247,7 +242,7 @@ fun RecordScreen(
 
                         RecordScreenGreetingBlock(
                             greetingText = greetingText,
-                            timeString = timeString,
+                            recordingSecondsState = recordingSecondsState,
                             isRecording = isRecording,
                             isPaused = isPaused,
                             onGreetingTap = {
@@ -470,7 +465,7 @@ fun RecordScreen(
                         ) {
                             RecordScreenGreetingBlock(
                                 greetingText = greetingText,
-                                timeString = timeString,
+                                recordingSecondsState = recordingSecondsState,
                                 isRecording = isRecording,
                                 isPaused = isPaused,
                                 onGreetingTap = {
@@ -501,8 +496,8 @@ fun RecordScreen(
                                     enter = fadeIn(tween(400)) + scaleIn(initialScale = 0.8f, animationSpec = spring(dampingRatio = 0.8f)),
                                     exit = fadeOut(tween(200)) + scaleOut(targetScale = 0.8f)
                                 ) {
-                                    AudioWaveform(
-                                        amplitude = amplitude,
+                                    LiveAudioWaveform(
+                                        viewModel = viewModel,
                                         modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp)
                                     )
                                 }
@@ -951,6 +946,22 @@ private fun notePreviewText(summary: String?, rawText: String): String {
 private fun formatNoteTime(timestamp: Long): String =
     formatMillis(timestamp, "MMM d")
 
+/**
+ * Isolated amplitude collector: only this tiny composable recomposes on each
+ * metering tick instead of the whole RecordScreen (noticeably smoother on iOS).
+ */
+@Composable
+private fun LiveAudioWaveform(
+    viewModel: RecordViewModel,
+    modifier: Modifier = Modifier
+) {
+    val amplitude by viewModel.amplitude.collectAsState()
+    AudioWaveform(
+        amplitude = amplitude,
+        modifier = modifier
+    )
+}
+
 @Composable
 private fun ProfileCustomizationDialog(
     userName: String,
@@ -1026,7 +1037,7 @@ private fun ProfileCustomizationDialog(
 @Composable
 private fun RecordScreenGreetingBlock(
     greetingText: androidx.compose.ui.text.AnnotatedString,
-    timeString: String,
+    recordingSecondsState: androidx.compose.runtime.State<Int>,
     isRecording: Boolean,
     isPaused: Boolean,
     onGreetingTap: () -> Unit,
@@ -1040,6 +1051,11 @@ private fun RecordScreenGreetingBlock(
         delay(60)
         visible = true
     }
+
+    val recordingSeconds by recordingSecondsState
+    val minutes = (recordingSeconds / 60).toString().padStart(2, '0')
+    val seconds = (recordingSeconds % 60).toString().padStart(2, '0')
+    val timeString = "$minutes:$seconds"
 
     val greetingAlpha by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,

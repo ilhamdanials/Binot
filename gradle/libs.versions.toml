@@ -1,5 +1,4 @@
 [versions]
-baselineprofile = "1.4.0"
 coreSplashscreen = "1.0.1"
 agp = "9.5.0"
 appcompat = "1.7.0"
@@ -37,7 +36,6 @@ composeIcons = "1.7.3"
 haze = "2.2.0"
 # 3.7.0 ships klibs built with Kotlin 2.5 (ABI 2.5.0) which Kotlin 2.4.21 cannot read; 3.6.3 is built with 2.4.x.
 coil3 = "3.6.3"
-filekit = "0.17.1"
 
 [libraries]
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "coreSplashscreen" }
@@ -87,7 +85,6 @@ coil3-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref
 coil3-svg = { group = "io.coil-kt.coil3", name = "coil-svg", version.ref = "coil3" }
 coil3-network-ktor3 = { group = "io.coil-kt.coil3", name = "coil-network-ktor3", version.ref = "coil3" }
 coil3-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil3" }
-filekit-dialogs-compose = { group = "io.github.vinceglb", name = "filekit-dialogs-compose", version.ref = "filekit" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 androidx-datastore-preferences-core = { group = "androidx.datastore", name = "datastore-preferences-core", version.ref = "datastorePreferencesCore" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
@@ -96,7 +93,6 @@ ratex-android = { group = "io.github.erweixin", name = "ratex-android", version.
 
 [plugins]
 android-test = { id = "com.android.test", version.ref = "agp" }
-baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprofile" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

@@ -43,6 +43,7 @@ class IosAudioRecorder : AudioRecorder {
     private var recorder: AVAudioRecorder? = null
     private var currentPath: String? = null
     private var meterJob: Job? = null
+    private var startJob: Job? = null
     private var paused = false
 
     private val _isRecording = MutableStateFlow(false)
@@ -56,46 +57,78 @@ class IosAudioRecorder : AudioRecorder {
 
     override fun startRecording(isEmulator: Boolean, mode: Int, liveTranscriptEnabled: Boolean) {
         if (_isRecording.value) return
-        try {
-            val dir = audioRecordsDirPath(IosPlatformContext)
-            val path = "$dir/RECORD_${platformNowMillis()}.m4a"
-            val session = AVAudioSession.sharedInstance()
-            val err: CPointer<ObjCObjectVar<NSError?>>? = null
-            session.setCategory(AVAudioSessionCategoryPlayAndRecord, err)
-            session.setActive(true, err)
-
-            val settings: Map<Any?, Any?> = mapOf(
-                AVFormatIDKey to kAudioFormatMPEG4AAC.toInt(),
-                AVSampleRateKey to 44100.0,
-                AVNumberOfChannelsKey to 1,
-                AVEncoderAudioQualityKey to AVAudioQualityHigh
-            )
-            val created: AVAudioRecorder? = AVAudioRecorder(
-                NSURL.fileURLWithPath(path),
-                settings,
-                err
-            )
-            if (created == null) return
-            created.meteringEnabled = true
-            created.prepareToRecord()
-            if (!created.record()) return
+        val dir = audioRecordsDirPath(IosPlatformContext)
+        val path = "$dir/RECORD_${platformNowMillis()}.m4a"
+        currentPath = path
+        paused = false
+        _amplitude.value = 0f
+        _recognizedText.value = ""
+        // Flip the state immediately so the UI (button + timer) responds on the
+        // same frame; AVAudioSession activation and AVAudioRecorder setup are
+        // comparatively slow and run on a background dispatcher.
+        _isRecording.value = true
+        startMetering()
+        startJob?.cancel()
+        startJob = scope.launch {
+            val created = try {
+                createRecorder(path)
+            } catch (_: Exception) {
+                null
+            }
+            if (created == null || !_isRecording.value) {
+                if (created != null) {
+                    try {
+                        created.stop()
+                    } catch (_: Exception) {
+                        // ignore
+                    }
+                }
+                if (_isRecording.value) {
+                    _isRecording.value = false
+                    currentPath = null
+                    stopMetering()
+                }
+                return@launch
+            }
             recorder = created
-            currentPath = path
-            paused = false
-            _amplitude.value = 0f
-            _recognizedText.value = ""
-            _isRecording.value = true
-            startMetering()
-        } catch (_: Exception) {
-            _isRecording.value = false
         }
     }
 
+    private fun createRecorder(path: String): AVAudioRecorder? {
+        val session = AVAudioSession.sharedInstance()
+        val err: CPointer<ObjCObjectVar<NSError?>>? = null
+        session.setCategory(AVAudioSessionCategoryPlayAndRecord, err)
+        session.setActive(true, err)
+
+        val settings: Map<Any?, Any?> = mapOf(
+            AVFormatIDKey to kAudioFormatMPEG4AAC.toInt(),
+            AVSampleRateKey to 44100.0,
+            AVNumberOfChannelsKey to 1,
+            AVEncoderAudioQualityKey to AVAudioQualityHigh
+        )
+        val created: AVAudioRecorder? = AVAudioRecorder(
+            NSURL.fileURLWithPath(path),
+            settings,
+            err
+        ) ?: return null
+        created.meteringEnabled = true
+        created.prepareToRecord()
+        if (!created.record()) return null
+        return created
+    }
+
     override fun stopRecording(): String? {
-        val path = currentPath
+        _isRecording.value = false
+        startJob?.cancel()
+        startJob = null
         stopMetering()
+        val path = currentPath
+        val rec = recorder
+        recorder = null
+        currentPath = null
+        paused = false
         try {
-            recorder?.stop()
+            rec?.stop()
         } catch (_: Exception) {
             // ignore
         }
@@ -104,10 +137,6 @@ class IosAudioRecorder : AudioRecorder {
         } catch (_: Exception) {
             // ignore
         }
-        recorder = null
-        currentPath = null
-        paused = false
-        _isRecording.value = false
         _amplitude.value = 0f
         return path
     }

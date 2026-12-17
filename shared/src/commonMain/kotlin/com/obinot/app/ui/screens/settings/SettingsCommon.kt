@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.obinot.app.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -34,12 +32,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.obinot.core.R
+import com.obinot.app.resources.*
 import com.obinot.app.ui.components.BouncyIconButton
 import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.ui.components.BouncySegmentedRow
@@ -208,8 +207,8 @@ internal fun SettingsSelectionSheet(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text(stringResource(R.string.settings_search_placeholder)) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = stringResource(R.string.common_search)) },
+                    label = { Text(stringResource(Res.string.settings_search_placeholder)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = stringResource(Res.string.common_search)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
                 )
@@ -244,8 +243,8 @@ internal fun SettingsSelectionSheet(
 internal fun KeyListEditor(
     keys: List<String>,
     onKeysChange: (List<String>) -> Unit,
-    labelPrimaryRes: Int,
-    labelBackupRes: Int,
+    labelPrimaryRes: StringResource,
+    labelBackupRes: StringResource,
     rotationEnabled: Boolean,
     maxKeys: Int,
     onDirty: () -> Unit
@@ -287,7 +286,7 @@ internal fun KeyListEditor(
                     ) {
                         Icon(
                             Icons.Default.RemoveCircleOutline,
-                            contentDescription = stringResource(R.string.settings_rotation_key_remove_cd),
+                            contentDescription = stringResource(Res.string.settings_rotation_key_remove_cd),
                             tint = MaterialTheme.colorScheme.error
                         )
                     }
@@ -306,13 +305,13 @@ internal fun KeyListEditor(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.settings_rotation_key_add))
+                Text(stringResource(Res.string.settings_rotation_key_add))
             }
         }
         if (rotationEnabled && keys.size >= maxKeys) {
             Spacer(Modifier.height(6.dp))
             Text(
-                stringResource(R.string.settings_rotation_key_limit, maxKeys),
+                stringResource(Res.string.settings_rotation_key_limit, maxKeys),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -445,7 +444,7 @@ internal fun SettingsSubScreenScaffold(
                     BouncyIconButton(onClick = onNavigateBack, expandOnPress = 3.dp) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.common_back)
+                            contentDescription = stringResource(Res.string.common_back)
                         )
                     }
                 },

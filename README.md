@@ -60,7 +60,6 @@ Obinot is distributed as a **completely independent app** (`com.obinot.app`) so 
 - 🖼️ **Related images (optional)** — Turn on a Wikipedia/Wikimedia gallery at the end of a summary. Cached with Coil and never saved in notes or backups.
 - ✨ **Material 3 Expressive** — Spring physics, a floating bottom bar, animated bouncy components, wavy audio progress bar, Duo Mode (black-and-white default) plus 8 color palettes, dark + AMOLED themes, adaptive layouts for phone and tablet.
 - 🌍 **English, Spanish & German** — Language picker in onboarding, plus system-level per-app locale on Android 13+.
-- ⚡ **Fast cold start** — Ships an AndroidX baseline profile, so the first frame lands sooner.
 
 ## Onboarding
 
@@ -105,12 +104,6 @@ cd rust/obinot-diagrams
 cargo test
 ```
 
-The project includes a `baselineprofile` module — generate a profile against a physical device with:
-
-```bash
-./gradlew :baselineprofile:generateBaselineProfile
-```
-
 Release builds need signing keys via environment variables (`KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`). CI injects them from GitHub Secrets.
 
 ### Project structure (Kotlin Multiplatform)
@@ -122,13 +115,13 @@ The Kotlin codebase is a Kotlin Multiplatform project (`:shared`) plus a thin An
 | `app/` | Android application shell only: `AndroidManifest.xml`, signing config, `cargoNdkBuild` (compiles `rust/obinot-diagrams` into `build/generated/jniLibs`) and the dependency on `:shared`. |
 | `shared/src/commonMain/` | Platform-independent Kotlin: AI providers (`ProviderRouter`, Gemini/Groq over Ktor), repositories (Room KMP + DataStore KMP), all four ViewModels (`History`, `Record`, `Result`, `Settings`), shared core (`TextChunker`, `AudioMarkers`, `ColorSpans`, `AudioCompressor` math) and the `com.obinot.app.platform` `expect` declarations. |
 | `shared/src/androidMain/` | Jetpack Compose UI (`ui/`), `MainActivity`, `BinotApplication`, `actual` implementations of the platform layer (`Context`/`Uri` typealiases, strings, audio, files, backup ZIP, APK update), Android audio recorder/service, crash handler, diagram renderer (JNA/UniFFI) and app resources. |
-| `shared/src/iosMain/` | `actual` implementations for iOS: Room KMP (`BundledSQLiteDriver`) + migrations, DataStore settings, `PlatformLock` (`NSRecursiveLock`), Coil 3 `ImageLoader` (Ktor Darwin + User-Agent), `IosAppContainer` and `MainViewController` (`ComposeUIViewController { ObinotComposeApp() }`). Platform stubs still pending full iOS implementation stay in `platform/Platform.ios.kt`. |
+| `shared/src/iosMain/` | `actual` implementations for iOS: Room KMP (`BundledSQLiteDriver`) + migrations, DataStore settings, `PlatformLock` (`NSRecursiveLock`), Coil 3 `ImageLoader` (Ktor Darwin + User-Agent), `IosAppContainer`, `IosAudioRecorder`, platform file pickers/share sheet and `MainViewController` (`ComposeUIViewController { IosComposeApp() }`). |
 | `shared/src/iosSimulatorArm64Test/` | iOS simulator tests: Room + FTS4 search, `BackupCodec` round-trips, BM25 ranking and `AudioCompressor` math. Run with `./gradlew :shared:iosSimulatorArm64Test`. |
-| `iosApp/` | SwiftUI iOS host: embeds the shared Compose entry via `UIViewControllerRepresentable` and hosts native screens (`SettingsView`, `OnboardingView`, `RecordingSheet` with AVAudioRecorder). Project generated with XcodeGen from `iosApp/project.yml`. |
+| `iosApp/` | Thin SwiftUI/UIKit host that embeds the shared Compose UI via `UIViewControllerRepresentable` and handles incoming `.binot` files. Project generated with XcodeGen from `iosApp/project.yml`. |
 | `shared/src/androidHostTest/` | Robolectric/JUnit host tests. |
 | `rust/obinot-diagrams/` | Rust Mermaid-to-SVG core (UniFFI) used by the diagram renderer. |
 
-Android builds with `assembleRelease`/`assembleDebug`; iOS builds and tests run in CI on Apple Silicon macOS runners via `.github/workflows/ios-dev.yml` (only `iosArm64` and `iosSimulatorArm64` targets exist — Compose Multiplatform 1.13 has no `iosX64` artifacts).
+Android builds with `assembleRelease`/`assembleDebug`; iOS builds and tests run in CI on Apple Silicon macOS runners via Codemagic (`codemagic.yaml`) or GitHub Actions (`ios-dev.yml`) — only `iosArm64` and `iosSimulatorArm64` targets exist because Compose Multiplatform 1.13 has no `iosX64` artifacts.
 
 ## Privacy
 

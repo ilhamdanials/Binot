@@ -353,6 +353,9 @@ private fun iosMicrophoneGranted(): Boolean =
     }
 
 @Composable
+actual fun rememberNotificationPermissionRequester(): () -> Unit = remember { {} }
+
+@Composable
 actual fun rememberMicrophonePermission(): MicrophonePermissionState {
     var granted by remember { mutableStateOf(iosMicrophoneGranted()) }
     return MicrophonePermissionState(

@@ -113,3 +113,7 @@ class MicrophonePermissionState(
 
 @Composable
 expect fun rememberMicrophonePermission(): MicrophonePermissionState
+
+/** Requests the platform notification permission (no-op on iOS). */
+@Composable
+expect fun rememberNotificationPermissionRequester(): () -> Unit

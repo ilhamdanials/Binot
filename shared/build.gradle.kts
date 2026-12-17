@@ -93,7 +93,6 @@ kotlin {
             implementation(libs.coil3.compose)
             implementation(libs.coil3.svg)
             implementation(libs.coil3.network.ktor3)
-            implementation(libs.filekit.dialogs.compose)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)

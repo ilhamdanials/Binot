@@ -27,11 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.obinot.core.R
+import com.obinot.app.resources.*
 import com.obinot.app.ui.components.LocalBottomBarInset
 import com.obinot.app.ui.components.bouncyClickable
 
@@ -72,33 +72,33 @@ fun SettingsScreen(
             ) {
                 Spacer(modifier = Modifier.height(safeTopMargin + 4.dp))
                 Text(
-                    text = stringResource(R.string.settings_title),
+                    text = stringResource(Res.string.settings_title),
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
                 SettingsHubRow(
                     icon = Icons.Default.AutoAwesome,
-                    title = stringResource(R.string.settings_section_ia),
-                    summary = stringResource(R.string.settings_ia_subtitle),
+                    title = stringResource(Res.string.settings_section_ia),
+                    summary = stringResource(Res.string.settings_ia_subtitle),
                     onClick = onOpenAi
                 )
                 SettingsHubRow(
                     icon = Icons.Default.Palette,
-                    title = stringResource(R.string.settings_appearance),
-                    summary = stringResource(R.string.settings_appearance_subtitle),
+                    title = stringResource(Res.string.settings_appearance),
+                    summary = stringResource(Res.string.settings_appearance_subtitle),
                     onClick = onOpenAppearance
                 )
                 SettingsHubRow(
                     icon = Icons.Default.Mic,
-                    title = stringResource(R.string.settings_section_recording),
-                    summary = stringResource(R.string.settings_recording_subtitle),
+                    title = stringResource(Res.string.settings_section_recording),
+                    summary = stringResource(Res.string.settings_recording_subtitle),
                     onClick = onOpenAudioShare
                 )
                 SettingsHubRow(
                     icon = Icons.Default.Upload,
-                    title = stringResource(R.string.settings_backup_card_title),
-                    summary = stringResource(R.string.settings_backup_about_summary),
+                    title = stringResource(Res.string.settings_backup_card_title),
+                    summary = stringResource(Res.string.settings_backup_about_summary),
                     onClick = onOpenBackupAbout
                 )
                 Spacer(modifier = Modifier.height(40.dp))

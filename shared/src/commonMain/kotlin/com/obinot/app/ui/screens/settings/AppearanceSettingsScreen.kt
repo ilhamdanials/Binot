@@ -1,13 +1,7 @@
-@file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class
-)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package com.obinot.app.ui.screens.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -25,11 +19,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.obinot.core.R
+import com.obinot.app.platform.rememberDocumentPicker
+import com.obinot.app.platform.rememberPlatformContext
+import com.obinot.app.resources.*
 import com.obinot.app.ui.components.AppLanguage
 import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyIconButton
@@ -38,6 +34,8 @@ import com.obinot.app.ui.components.ProfileAvatar
 import com.obinot.app.ui.components.bouncyClickable
 import com.obinot.app.ui.components.displayLabel
 import com.obinot.app.ui.theme.ColorStyle
+import com.obinot.app.ui.theme.availableColorStyles
+import com.obinot.app.ui.theme.colorStyleLabel
 import com.obinot.app.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
 
@@ -47,7 +45,7 @@ fun AppearanceSettingsScreen(
     animatedVisibilityScope: AnimatedVisibilityScope,
     onNavigateBack: () -> Unit
 ) {
-    val context = LocalContext.current
+    val platformContext = rememberPlatformContext()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -60,8 +58,11 @@ fun AppearanceSettingsScreen(
     val readingFont by viewModel.readingFont.collectAsState()
     val profileAvatarPath by viewModel.profileAvatarPath.collectAsState()
 
-    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) viewModel.saveProfileAvatar(context, uri)
+    val avatarPicker = rememberDocumentPicker(arrayOf("image/*"))
+    val colorStyles = remember { availableColorStyles() }
+    val normalizedColorStyle = remember(colorStyle, colorStyles) {
+        if (colorStyles.any { it.ordinal == colorStyle }) colorStyle
+        else ColorStyle.DUO_MODE.ordinal
     }
 
     var nameInput by remember(userName) { mutableStateOf(userName) }
@@ -74,13 +75,13 @@ fun AppearanceSettingsScreen(
     val currentAppLanguage = remember(appLanguage) { AppLanguage.fromCode(appLanguage) }
 
     SettingsSubScreenScaffold(
-        title = stringResource(R.string.settings_appearance),
+        title = stringResource(Res.string.settings_appearance),
         animatedVisibilityScope = animatedVisibilityScope,
         onNavigateBack = onNavigateBack,
         snackbarHostState = snackbarHostState
     ) {
         SettingsSectionCard(
-            title = stringResource(R.string.settings_personalization),
+            title = stringResource(Res.string.settings_personalization),
             icon = Icons.Default.Person
         ) {
             Row(
@@ -91,9 +92,9 @@ fun AppearanceSettingsScreen(
                     modifier = Modifier
                         .clip(CircleShape)
                         .bouncyClickable(pressedScale = 0.94f) {
-                            avatarPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
+                            avatarPicker.launch { uri ->
+                                if (uri != null) viewModel.saveProfileAvatar(platformContext, uri)
+                            }
                         }
                 ) {
                     ProfileAvatar(
@@ -105,14 +106,14 @@ fun AppearanceSettingsScreen(
                 Spacer(modifier = Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        stringResource(R.string.profile_photo),
+                        stringResource(Res.string.profile_photo),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        stringResource(R.string.profile_photo_hint),
+                        stringResource(Res.string.profile_photo_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -125,7 +126,7 @@ fun AppearanceSettingsScreen(
                     nameInput = it
                     isNameDirty = true
                 },
-                label = { Text(stringResource(R.string.settings_your_name)) },
+                label = { Text(stringResource(Res.string.settings_your_name)) },
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -135,24 +136,24 @@ fun AppearanceSettingsScreen(
             ) {
                 if (!profileAvatarPath.isNullOrBlank()) {
                     BouncyOutlinedButton(
-                        onClick = { viewModel.clearProfileAvatar(context) }
-                    ) { Text(stringResource(R.string.profile_remove_photo)) }
+                        onClick = { viewModel.clearProfileAvatar(platformContext) }
+                    ) { Text(stringResource(Res.string.profile_remove_photo)) }
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 BouncyButton(
                     onClick = {
                         viewModel.saveUserName(nameInput)
                         isNameDirty = false
-                        coroutineScope.launch { snackbarHostState.showSnackbar(context.getString(R.string.snackbar_name_saved)) }
+                        coroutineScope.launch { snackbarHostState.showSnackbar(getString(Res.string.snackbar_name_saved)) }
                     },
                     enabled = isNameDirty
-                ) { Text(stringResource(R.string.settings_save_name)) }
+                ) { Text(stringResource(Res.string.settings_save_name)) }
             }
         }
 
 
         SettingsSectionCard(
-            title = stringResource(R.string.settings_appearance),
+            title = stringResource(Res.string.settings_appearance),
             icon = Icons.Default.Palette,
             trailing = {
                 BouncyIconButton(onClick = { showColorInfoDialog = true }) {
@@ -161,7 +162,7 @@ fun AppearanceSettingsScreen(
             }
         ) {
             Text(
-                stringResource(R.string.settings_theme_title),
+                stringResource(Res.string.settings_theme_title),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold
             )
@@ -170,10 +171,10 @@ fun AppearanceSettingsScreen(
                 selectedIndex = themeMode,
                 onSelect = { viewModel.saveThemeMode(it) },
                 labels = listOf(
-                    stringResource(R.string.settings_theme_auto),
-                    stringResource(R.string.settings_theme_light),
-                    stringResource(R.string.settings_theme_dark),
-                    stringResource(R.string.settings_theme_amoled)
+                    stringResource(Res.string.settings_theme_auto),
+                    stringResource(Res.string.settings_theme_light),
+                    stringResource(Res.string.settings_theme_dark),
+                    stringResource(Res.string.settings_theme_amoled)
                 ),
                 icons = listOf(
                     Icons.Default.PhoneAndroid,
@@ -186,13 +187,13 @@ fun AppearanceSettingsScreen(
             SectionRowDivider()
             SettingsSelectorRow(
                 icon = Icons.Default.Palette,
-                label = stringResource(R.string.settings_color_style),
-                value = ColorStyle.entries.getOrElse(colorStyle) { ColorStyle.DUO_MODE }.label,
+                label = stringResource(Res.string.settings_color_style),
+                value = colorStyleLabel(ColorStyle.entries.getOrElse(normalizedColorStyle) { ColorStyle.DUO_MODE }),
                 onClick = { showColorPaletteSheet = true }
             )
             SectionRowDivider()
             Text(
-                stringResource(R.string.result_section_reading_font),
+                stringResource(Res.string.result_section_reading_font),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold
             )
@@ -201,30 +202,30 @@ fun AppearanceSettingsScreen(
                 selectedIndex = readingFont,
                 onSelect = { viewModel.saveReadingFont(it) },
                 labels = listOf(
-                    stringResource(R.string.result_font_sans),
-                    stringResource(R.string.result_font_serif),
-                    stringResource(R.string.result_font_mono)
+                    stringResource(Res.string.result_font_sans),
+                    stringResource(Res.string.result_font_serif),
+                    stringResource(Res.string.result_font_mono)
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
             SectionRowDivider()
             SettingsSwitchRow(
-                title = stringResource(R.string.settings_blur),
-                description = stringResource(R.string.settings_blur_desc),
+                title = stringResource(Res.string.settings_blur),
+                description = stringResource(Res.string.settings_blur_desc),
                 checked = blurEnabled,
                 onCheckedChange = { viewModel.saveBlurEnabled(it) }
             )
             SectionRowDivider()
             SettingsSwitchRow(
-                title = stringResource(R.string.settings_note_images),
-                description = stringResource(R.string.settings_note_images_desc),
+                title = stringResource(Res.string.settings_note_images),
+                description = stringResource(Res.string.settings_note_images_desc),
                 checked = noteImagesEnabled,
                 onCheckedChange = { viewModel.saveNoteImagesEnabled(it) }
             )
             SectionRowDivider()
             SettingsSelectorRow(
                 icon = Icons.Default.Language,
-                label = stringResource(R.string.settings_app_language),
+                label = stringResource(Res.string.settings_app_language),
                 value = currentAppLanguage.displayLabel(),
                 onClick = { showAppLanguageSheet = true }
             )
@@ -235,24 +236,24 @@ fun AppearanceSettingsScreen(
     if (showColorInfoDialog) {
         AlertDialog(
             onDismissRequest = { showColorInfoDialog = false },
-            title = { Text(stringResource(R.string.settings_dialog_color_palette)) },
-            text = { Text(stringResource(R.string.settings_dialog_color_palette_body), style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = { TextButton(onClick = { showColorInfoDialog = false }) { Text(stringResource(R.string.settings_dialog_got_it)) } }
+            title = { Text(stringResource(Res.string.settings_dialog_color_palette)) },
+            text = { Text(stringResource(Res.string.settings_dialog_color_palette_body), style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { showColorInfoDialog = false }) { Text(stringResource(Res.string.settings_dialog_got_it)) } }
         )
     }
 
     if (showColorPaletteSheet) {
-        val styles = ColorStyle.entries
-        val currentLabel = styles.getOrElse(colorStyle) { ColorStyle.DUO_MODE }.label
+        val styles = colorStyles
+        val currentLabel = colorStyleLabel(ColorStyle.entries.getOrElse(normalizedColorStyle) { ColorStyle.DUO_MODE })
         SettingsSelectionSheet(
-            title = stringResource(R.string.settings_dialog_color_palette),
-            options = styles.map { it.label },
+            title = stringResource(Res.string.settings_dialog_color_palette),
+            options = styles.map { colorStyleLabel(it) },
             selected = currentLabel,
             searchable = false,
             onDismiss = { showColorPaletteSheet = false },
             onSelect = { label ->
-                val index = styles.indexOfFirst { it.label == label }.coerceAtLeast(0)
-                viewModel.saveColorStyle(index)
+                val picked = styles.firstOrNull { colorStyleLabel(it) == label } ?: ColorStyle.DUO_MODE
+                viewModel.saveColorStyle(picked.ordinal)
                 showColorPaletteSheet = false
             }
         )
@@ -262,7 +263,7 @@ fun AppearanceSettingsScreen(
         val currentLabel = currentAppLanguage.displayLabel()
         val optionLabels = supportedAppLanguages.map { it.displayLabel() }
         SettingsSelectionSheet(
-            title = stringResource(R.string.settings_select_app_language),
+            title = stringResource(Res.string.settings_select_app_language),
             options = optionLabels,
             selected = currentLabel,
             searchable = false,

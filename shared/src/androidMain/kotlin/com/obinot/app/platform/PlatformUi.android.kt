@@ -313,6 +313,18 @@ actual fun rememberMicrophonePermission(): MicrophonePermissionState {
 }
 
 @Composable
+actual fun rememberNotificationPermissionRequester(): () -> Unit {
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* Denied still lets the feature work; only the notification is hidden. */ }
+    return {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}
+
+@Composable
 actual fun rememberTextSharer(): (String) -> Unit {
     val context = LocalContext.current
     return remember(context) {

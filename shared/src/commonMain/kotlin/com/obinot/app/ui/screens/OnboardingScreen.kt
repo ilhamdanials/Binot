@@ -1,9 +1,5 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.obinot.app.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -59,16 +55,18 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.obinot.core.R
+import com.obinot.app.platform.rememberExternalUrlOpener
+import com.obinot.app.resources.*
 import com.obinot.core.data.api.Content
 import com.obinot.core.data.api.GenerateContentRequest
 import com.obinot.core.data.api.GroqChatRequest
@@ -85,12 +83,10 @@ import com.obinot.app.ui.components.FrostedModalBottomSheet
 import com.obinot.app.ui.components.LoadPhase
 import com.obinot.app.ui.components.PhaseLoader
 import com.obinot.app.ui.components.displayLabel
+import com.obinot.app.ui.components.expressiveSegmentedSpacing
 import com.obinot.app.viewmodel.SettingsViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -126,7 +122,7 @@ fun OnboardingScreen(
 ) {
     val pagerState = rememberPagerState(pageCount = { 8 })
     val coroutineScope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val openUrl = rememberExternalUrlOpener()
     val haptics = LocalHapticFeedback.current
 
     val appLanguage by settingsViewModel.appLanguage.collectAsState()
@@ -184,8 +180,8 @@ fun OnboardingScreen(
                             1 -> nameInput.isNotBlank()
                             else -> true
                         },
-                        nextLabelRes = if (pagerState.currentPage == 5) R.string.onboarding_verify_key
-                                       else R.string.onboarding_next,
+                        nextLabelRes = if (pagerState.currentPage == 5) Res.string.onboarding_verify_key
+                                       else Res.string.onboarding_next,
                         onNext = {
                             mood = MOOD_ACTIVE
                             if (pagerState.currentPage < 5) {
@@ -243,23 +239,22 @@ fun OnboardingScreen(
                                             keyErrorMessage = when {
                                                 httpStatus != null -> when (httpStatus) {
                                                     400 -> if (aiProvider == 0) {
-                                                        context.getString(R.string.onboarding_error_400_gemini)
+                                                        getString(Res.string.onboarding_error_400_gemini)
                                                     } else {
-                                                        context.getString(R.string.onboarding_error_400_groq)
+                                                        getString(Res.string.onboarding_error_400_groq)
                                                     }
-                                                    401 -> context.getString(R.string.onboarding_error_401)
-                                                    403 -> context.getString(R.string.onboarding_error_403)
-                                                    429 -> context.getString(R.string.onboarding_error_429)
-                                                    else -> context.getString(R.string.onboarding_error_server_code, httpStatus)
+                                                    401 -> getString(Res.string.onboarding_error_401)
+                                                    403 -> getString(Res.string.onboarding_error_403)
+                                                    429 -> getString(Res.string.onboarding_error_429)
+                                                    else -> getString(Res.string.onboarding_error_server_code, httpStatus)
                                                 }
-                                                e is UnknownHostException || e is ConnectException || e is SocketTimeoutException ||
-                                                    e is io.ktor.client.plugins.HttpRequestTimeoutException ||
+                                                e is io.ktor.client.plugins.HttpRequestTimeoutException ||
                                                     e is io.ktor.client.network.sockets.ConnectTimeoutException ||
                                                     e is io.ktor.client.network.sockets.SocketTimeoutException ->
-                                                    context.getString(R.string.onboarding_error_network)
-                                                else -> context.getString(
-                                                    R.string.onboarding_error_unexpected,
-                                                    e.localizedMessage ?: e.javaClass.simpleName
+                                                    getString(Res.string.onboarding_error_network)
+                                                else -> getString(
+                                                    Res.string.onboarding_error_unexpected,
+                                                    e.message ?: "Error"
                                                 )
                                             }
                                         }
@@ -333,7 +328,7 @@ fun OnboardingScreen(
                                         1 -> "https://console.groq.com/keys"
                                         else -> "https://aistudio.google.com/app/apikey"
                                     }
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    openUrl(url)
                                 }
                             )
                             5 -> CompressionPage(
@@ -662,7 +657,7 @@ private fun OnboardingBottomBar(
     pageCount: Int,
     blurEnabled: Boolean,
     nextEnabled: Boolean,
-    nextLabelRes: Int,
+    nextLabelRes: StringResource,
     onNext: () -> Unit
 ) {
     val containerAlpha = if (blurEnabled) 0.72f else 0.92f
@@ -802,7 +797,7 @@ private fun PreflightPage(
     Spacer(modifier = Modifier.height(48.dp))
 
     Text(
-        text = stringResource(R.string.onboarding_blur_toggle_title),
+        text = stringResource(Res.string.onboarding_blur_toggle_title),
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
@@ -810,7 +805,7 @@ private fun PreflightPage(
     )
     Spacer(modifier = Modifier.height(12.dp))
     Text(
-        text = stringResource(R.string.onboarding_blur_toggle_body),
+        text = stringResource(Res.string.onboarding_blur_toggle_body),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
@@ -831,14 +826,14 @@ private fun PreflightPage(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.settings_blur),
+                        text = stringResource(Res.string.settings_blur),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = stringResource(R.string.settings_blur_desc),
+                        text = stringResource(Res.string.settings_blur_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -855,7 +850,7 @@ private fun PreflightPage(
     Spacer(modifier = Modifier.height(16.dp))
 
     Text(
-        text = stringResource(R.string.onboarding_blur_toggle_hint),
+        text = stringResource(Res.string.onboarding_blur_toggle_hint),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
         textAlign = TextAlign.Center
@@ -867,7 +862,7 @@ private fun NamePage(value: String, onValueChange: (String) -> Unit) {
     FloatingIcon(Icons.Default.Person)
     Spacer(modifier = Modifier.height(24.dp))
     Text(
-        text = stringResource(R.string.onboarding_name_title),
+        text = stringResource(Res.string.onboarding_name_title),
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
@@ -875,7 +870,7 @@ private fun NamePage(value: String, onValueChange: (String) -> Unit) {
     )
     Spacer(modifier = Modifier.height(12.dp))
     Text(
-        text = stringResource(R.string.onboarding_name_question),
+        text = stringResource(Res.string.onboarding_name_question),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center
@@ -884,7 +879,7 @@ private fun NamePage(value: String, onValueChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(stringResource(R.string.onboarding_name_hint)) },
+        label = { Text(stringResource(Res.string.onboarding_name_hint)) },
         singleLine = true,
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
@@ -901,7 +896,7 @@ private fun ColumnScope.TaskFormatPage(
     FloatingIcon(Icons.Default.Tune)
     Spacer(modifier = Modifier.height(24.dp))
     Text(
-        text = stringResource(R.string.onboarding_personalize_title),
+        text = stringResource(Res.string.onboarding_personalize_title),
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
@@ -909,7 +904,7 @@ private fun ColumnScope.TaskFormatPage(
     )
     Spacer(modifier = Modifier.height(12.dp))
     Text(
-        text = stringResource(R.string.onboarding_personalize_body),
+        text = stringResource(Res.string.onboarding_personalize_body),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center
@@ -917,7 +912,7 @@ private fun ColumnScope.TaskFormatPage(
     Spacer(modifier = Modifier.height(28.dp))
 
     Text(
-        text = stringResource(R.string.onboarding_task_label),
+        text = stringResource(Res.string.onboarding_task_label),
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.align(Alignment.Start).padding(bottom = 8.dp)
@@ -927,23 +922,23 @@ private fun ColumnScope.TaskFormatPage(
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
             onClick = { onTaskChange(0) },
             selected = aiTask == 0
-        ) { Text(stringResource(R.string.onboarding_task_tidy), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        ) { Text(stringResource(Res.string.onboarding_task_tidy), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         SegmentedButton(
             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
             onClick = { onTaskChange(1) },
             selected = aiTask == 1
-        ) { Text(stringResource(R.string.onboarding_task_summary), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        ) { Text(stringResource(Res.string.onboarding_task_summary), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         SegmentedButton(
             shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
             onClick = { onTaskChange(2) },
             selected = aiTask == 2
-        ) { Text(stringResource(R.string.onboarding_task_analyze), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        ) { Text(stringResource(Res.string.onboarding_task_analyze), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 
     Spacer(modifier = Modifier.height(24.dp))
 
     Text(
-        text = stringResource(R.string.onboarding_format_label),
+        text = stringResource(Res.string.onboarding_format_label),
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.align(Alignment.Start).padding(bottom = 8.dp)
@@ -953,12 +948,12 @@ private fun ColumnScope.TaskFormatPage(
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
             onClick = { onFormatChange(0) },
             selected = aiFormat == 0
-        ) { Text(stringResource(R.string.onboarding_format_paragraphs)) }
+        ) { Text(stringResource(Res.string.onboarding_format_paragraphs)) }
         SegmentedButton(
             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
             onClick = { onFormatChange(1) },
             selected = aiFormat == 1
-        ) { Text(stringResource(R.string.onboarding_format_bullets)) }
+        ) { Text(stringResource(Res.string.onboarding_format_bullets)) }
     }
 }
 
@@ -968,7 +963,7 @@ private fun AiLanguagePage(
     onPick: () -> Unit
 ) {
     val displayValue = if (current == SettingsRepository.AI_LANGUAGE_SYSTEM) {
-        stringResource(R.string.settings_language_device)
+        stringResource(Res.string.settings_language_device)
     } else {
         current
     }
@@ -976,7 +971,7 @@ private fun AiLanguagePage(
     FloatingIcon(Icons.Default.Language)
     Spacer(modifier = Modifier.height(24.dp))
     Text(
-        text = stringResource(R.string.onboarding_ai_language_title),
+        text = stringResource(Res.string.onboarding_ai_language_title),
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
@@ -984,7 +979,7 @@ private fun AiLanguagePage(
     )
     Spacer(modifier = Modifier.height(12.dp))
     Text(
-        text = stringResource(R.string.onboarding_ai_language_body),
+        text = stringResource(Res.string.onboarding_ai_language_body),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center
@@ -1011,7 +1006,7 @@ private fun AiLanguagePage(
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.settings_output_language),
+                    text = stringResource(Res.string.settings_output_language),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
                 )
@@ -1043,7 +1038,7 @@ private fun ProviderPage(
     FloatingIcon(Icons.Default.Key)
     Spacer(modifier = Modifier.height(24.dp))
     Text(
-        text = stringResource(R.string.onboarding_provider_title),
+        text = stringResource(Res.string.onboarding_provider_title),
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
@@ -1051,7 +1046,7 @@ private fun ProviderPage(
     )
     Spacer(modifier = Modifier.height(12.dp))
     Text(
-        text = stringResource(R.string.onboarding_provider_body),
+        text = stringResource(Res.string.onboarding_provider_body),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center
@@ -1063,17 +1058,17 @@ private fun ProviderPage(
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
             onClick = { onProviderChange(0) },
             selected = aiProvider == 0
-        ) { Text(stringResource(R.string.onboarding_provider_gemini), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        ) { Text(stringResource(Res.string.onboarding_provider_gemini), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         SegmentedButton(
             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
             onClick = { onProviderChange(1) },
             selected = aiProvider == 1
-        ) { Text(stringResource(R.string.onboarding_provider_groq), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        ) { Text(stringResource(Res.string.onboarding_provider_groq), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         SegmentedButton(
             shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
             onClick = { onProviderChange(2) },
             selected = aiProvider == 2
-        ) { Text(stringResource(R.string.onboarding_provider_dynamic), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        ) { Text(stringResource(Res.string.onboarding_provider_dynamic), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 
     Spacer(modifier = Modifier.height(16.dp))
@@ -1081,21 +1076,21 @@ private fun ProviderPage(
     AnimatedContent(targetState = aiProvider, label = "provider_info") { provider ->
         when (provider) {
             1 -> Text(
-                text = stringResource(R.string.onboarding_provider_groq_hint),
+                text = stringResource(Res.string.onboarding_provider_groq_hint),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
             2 -> Text(
-                text = stringResource(R.string.onboarding_provider_dynamic_hint),
+                text = stringResource(Res.string.onboarding_provider_dynamic_hint),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
             else -> Text(
-                text = stringResource(R.string.onboarding_provider_gemini_hint),
+                text = stringResource(Res.string.onboarding_provider_gemini_hint),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -1119,7 +1114,7 @@ private fun ProviderPage(
         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
         Spacer(modifier = Modifier.width(12.dp))
         Text(
-            text = stringResource(R.string.onboarding_get_api_key),
+            text = stringResource(Res.string.onboarding_get_api_key),
             fontWeight = FontWeight.Bold,
             fontSize = 16.sp
         )
@@ -1130,7 +1125,7 @@ private fun ProviderPage(
     OutlinedTextField(
         value = apiKeyInput,
         onValueChange = onApiKeyChange,
-        label = { Text(stringResource(R.string.onboarding_api_key_hint)) },
+        label = { Text(stringResource(Res.string.onboarding_api_key_hint)) },
         leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
         visualTransformation = PasswordVisualTransformation(),
         singleLine = true,
@@ -1149,7 +1144,7 @@ private fun CompressionPage(
     FloatingIcon(Icons.Default.GraphicEq)
     Spacer(modifier = Modifier.height(24.dp))
     Text(
-        text = stringResource(R.string.onboarding_last_thing_title),
+        text = stringResource(Res.string.onboarding_last_thing_title),
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
@@ -1157,7 +1152,7 @@ private fun CompressionPage(
     )
     Spacer(modifier = Modifier.height(12.dp))
     Text(
-        text = stringResource(R.string.onboarding_last_thing_body),
+        text = stringResource(Res.string.onboarding_last_thing_body),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center
@@ -1176,7 +1171,7 @@ private fun CompressionPage(
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            text = stringResource(R.string.onboarding_compression_label),
+            text = stringResource(Res.string.onboarding_compression_label),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
@@ -1185,15 +1180,15 @@ private fun CompressionPage(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+        horizontalArrangement = Arrangement.spacedBy(expressiveSegmentedSpacing)
     ) {
         val labels = listOf(
-            stringResource(R.string.onboarding_compression_off),
-            stringResource(R.string.onboarding_compression_balanced),
-            stringResource(R.string.onboarding_compression_max),
+            stringResource(Res.string.onboarding_compression_off),
+            stringResource(Res.string.onboarding_compression_balanced),
+            stringResource(Res.string.onboarding_compression_max),
         )
         labels.forEachIndexed { index, label ->
-            ToggleButton(
+            BouncyToggleButton(
                 checked = autoCompression == index,
                 onCheckedChange = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1215,9 +1210,9 @@ private fun CompressionPage(
     AnimatedContent(targetState = autoCompression, label = "compression_desc") { mode ->
         Text(
             text = when (mode) {
-                0 -> stringResource(R.string.onboarding_compression_off_desc)
-                1 -> stringResource(R.string.onboarding_compression_balanced_desc)
-                else -> stringResource(R.string.onboarding_compression_max_desc)
+                0 -> stringResource(Res.string.onboarding_compression_off_desc)
+                1 -> stringResource(Res.string.onboarding_compression_balanced_desc)
+                else -> stringResource(Res.string.onboarding_compression_max_desc)
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1258,9 +1253,9 @@ private fun VerificationPage(
                     Spacer(modifier = Modifier.height(32.dp))
                     Text(
                         text = stringResource(
-                            R.string.onboarding_connecting,
-                            if (aiProvider == 0) stringResource(R.string.onboarding_provider_gemini)
-                            else stringResource(R.string.onboarding_provider_groq)
+                            Res.string.onboarding_connecting,
+                            if (aiProvider == 0) stringResource(Res.string.onboarding_provider_gemini)
+                            else stringResource(Res.string.onboarding_provider_groq)
                         ),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
@@ -1269,7 +1264,7 @@ private fun VerificationPage(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = stringResource(R.string.onboarding_verifying),
+                        text = stringResource(Res.string.onboarding_verifying),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -1282,10 +1277,10 @@ private fun VerificationPage(
                     icon = Icons.Default.Check,
                     iconTint = MaterialTheme.colorScheme.primary,
                     bg = MaterialTheme.colorScheme.primaryContainer,
-                    title = stringResource(R.string.onboarding_connected_title),
+                    title = stringResource(Res.string.onboarding_connected_title),
                     titleColor = MaterialTheme.colorScheme.primary,
-                    body = stringResource(R.string.onboarding_connected_body),
-                    primaryLabel = stringResource(R.string.onboarding_next),
+                    body = stringResource(Res.string.onboarding_connected_body),
+                    primaryLabel = stringResource(Res.string.onboarding_next),
                     onPrimary = onContinue
                 )
             }
@@ -1295,12 +1290,12 @@ private fun VerificationPage(
                     icon = Icons.Default.Error,
                     iconTint = MaterialTheme.colorScheme.error,
                     bg = MaterialTheme.colorScheme.errorContainer,
-                    title = stringResource(R.string.onboarding_failed_title),
+                    title = stringResource(Res.string.onboarding_failed_title),
                     titleColor = MaterialTheme.colorScheme.error,
                     body = errorMessage,
-                    primaryLabel = stringResource(R.string.onboarding_start_workspace_no_key),
+                    primaryLabel = stringResource(Res.string.onboarding_start_workspace_no_key),
                     onPrimary = onContinue,
-                    secondaryLabel = stringResource(R.string.onboarding_review_key),
+                    secondaryLabel = stringResource(Res.string.onboarding_review_key),
                     onSecondary = onReview,
                     primaryIsError = true
                 )
@@ -1311,12 +1306,12 @@ private fun VerificationPage(
                     icon = Icons.Default.Key,
                     iconTint = MaterialTheme.colorScheme.error,
                     bg = MaterialTheme.colorScheme.errorContainer,
-                    title = stringResource(R.string.onboarding_no_key_title),
+                    title = stringResource(Res.string.onboarding_no_key_title),
                     titleColor = MaterialTheme.colorScheme.error,
-                    body = stringResource(R.string.onboarding_no_key_body),
-                    primaryLabel = stringResource(R.string.onboarding_next),
+                    body = stringResource(Res.string.onboarding_no_key_body),
+                    primaryLabel = stringResource(Res.string.onboarding_next),
                     onPrimary = onContinue,
-                    secondaryLabel = stringResource(R.string.onboarding_review_key),
+                    secondaryLabel = stringResource(Res.string.onboarding_review_key),
                     onSecondary = onReview,
                     primaryIsError = true
                 )
@@ -1577,7 +1572,7 @@ private fun FinalWelcomePage(onStart: () -> Unit) {
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = stringResource(R.string.onboarding_final_title),
+                text = stringResource(Res.string.onboarding_final_title),
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = primary,
@@ -1592,7 +1587,7 @@ private fun FinalWelcomePage(onStart: () -> Unit) {
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
-                text = stringResource(R.string.onboarding_final_slogan),
+                text = stringResource(Res.string.onboarding_final_slogan),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1617,7 +1612,7 @@ private fun FinalWelcomePage(onStart: () -> Unit) {
                     expandOnPress = 0.dp
                 ) {
                     Text(
-                        text = stringResource(R.string.onboarding_final_cta),
+                        text = stringResource(Res.string.onboarding_final_cta),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1659,7 +1654,7 @@ private fun AiLanguagePickerSheet(
                 .padding(horizontal = 16.dp)
         ) {
             Text(
-                text = stringResource(R.string.settings_select_language),
+                text = stringResource(Res.string.settings_select_language),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -1673,7 +1668,7 @@ private fun AiLanguagePickerSheet(
                 items(AI_LANGUAGES) { lang ->
                     val isSystem = lang == SettingsRepository.AI_LANGUAGE_SYSTEM
                     val display = if (isSystem) {
-                        "${stringResource(R.string.settings_language_device)} → $systemResolved"
+                        "${stringResource(Res.string.settings_language_device)} → $systemResolved"
                     } else {
                         lang
                     }
@@ -1727,7 +1722,7 @@ private fun OnboardingLanguageSelector(
 
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+        horizontalArrangement = Arrangement.spacedBy(expressiveSegmentedSpacing)
     ) {
         options.forEach { lang ->
             val isSelected = selected == lang.code
