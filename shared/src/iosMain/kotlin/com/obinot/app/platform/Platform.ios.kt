@@ -93,21 +93,32 @@ actual suspend fun compressAudio(
 actual fun createAudioPlayer(path: String, onCompletion: () -> Unit): AudioPlayerHandle =
     IosAudioPlayer(path, onCompletion)
 
+private class IosAudioPlayerDelegate(
+    private val onFinished: () -> Unit
+) : NSObject(), AVAudioPlayerDelegateProtocol {
+    override fun audioPlayerDidFinishPlaying(player: AVAudioPlayer, successfully: Boolean) {
+        onFinished()
+    }
+}
+
 private class IosAudioPlayer(
     path: String,
     private val onCompletion: () -> Unit
-) : NSObject(), AudioPlayerHandle, AVAudioPlayerDelegateProtocol {
+) : AudioPlayerHandle {
+    private var playingState = false
+    private val playerDelegate = IosAudioPlayerDelegate {
+        playingState = false
+        onCompletion()
+    }
     private val player: AVAudioPlayer? =
         try {
             AVAudioPlayer(contentsOfURL = NSURL.fileURLWithPath(path), error = null).also {
-                it.delegate = this
+                it.delegate = playerDelegate
                 it.prepareToPlay()
             }
         } catch (_: Exception) {
             null
         }
-
-    private var playingState = false
 
     override val isPlaying: Boolean get() = playingState
     override val durationMs: Int get() = ((player?.duration ?: 0.0) * 1000.0).toInt()
@@ -125,11 +136,6 @@ private class IosAudioPlayer(
         player?.stop()
         player?.delegate = null
         playingState = false
-    }
-
-    override fun audioPlayerDidFinishPlaying(player: AVAudioPlayer, successfully: Boolean) {
-        playingState = false
-        onCompletion()
     }
 }
 
