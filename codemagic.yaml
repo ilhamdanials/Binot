@@ -205,10 +205,10 @@ workflows:
           xcrun simctl spawn "$UDID" defaults write com.obinot.app "obinot.onboarding_done" -bool YES
           ( xcrun simctl launch --console-pty "$UDID" com.obinot.app -obinot.onboarding_done YES > iosApp/build/smoke/console.log 2>&1 ) &
           LPID=$!
-          sleep 10
+          sleep 30
           touch iosApp/build/smoke/screen.png
           xcrun simctl io "$UDID" screenshot iosApp/build/smoke/screen.png 2>&1 || true
-          sleep 5
+          sleep 2
           kill $LPID 2>/dev/null || true
           echo "===== CONSOLE ====="
           cat iosApp/build/smoke/console.log || true
