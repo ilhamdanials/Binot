@@ -73,6 +73,12 @@ internal data class SearchPlan(
             .distinct()
 }
 
+/** Artículo de Wikipedia resuelto, con el nombre de su imagen principal (pageimage). */
+internal data class ArticleHit(
+    val title: String,
+    val leadImage: String?
+)
+
 object NoteImagesRepository {
 
     const val USER_AGENT = "Obinot/3.2 (Android & iOS; https://github.com/LexicoON/Obinot)"
@@ -81,10 +87,12 @@ object NoteImagesRepository {
     private const val MAX_KEYWORDS = 5
     private const val MAX_KEYWORD_TOKENS = 6
     private const val MAX_PHRASE_WORDS = 3
-    private const val MAX_ARTICLES = 2
+    private const val MAX_ARTICLES = 3
+    /** Artículos cuya galería completa se examina (además de su imagen principal). */
+    private const val MAX_ARTICLE_SCAN = 2
     private const val MAX_IMAGES_PER_ARTICLE = 24
-    /** Si el artículo principal ya dio al menos esto, no hace falta buscar más. */
-    private const val ENOUGH_IMAGES = 4
+    /** Con esta cantidad de imágenes ya no hace falta buscar más artículos. */
+    private const val ENOUGH_IMAGES = 3
     private const val MAX_RESULTS_PER_KEYWORD = 10
     private const val MAX_CACHE_ENTRIES = 32
     private const val MIN_WIDTH = 320
@@ -240,7 +248,7 @@ object NoteImagesRepository {
     /**
      * Busca imágenes relacionadas con la nota.
      *
-     * Estrategia (2-3 requests por idioma, contra 5-10 del motor anterior):
+     * Estrategia (3-4 requests por idioma, contra 5-10 del motor anterior):
      *
      * 1. Resolver artículos de Wikipedia (namespace 0) en vez de buscar
      *    directamente archivos por palabra suelta. Ese era el fallo de fondo:
@@ -248,11 +256,14 @@ object NoteImagesRepository {
      *    de chinches, sin contexto.
      *    - Primero se intenta el artículo con el título exacto de la nota
      *      ("Fotosíntesis" → artículo Fotosíntesis).
-     *    - Si no existe (o da pocas imágenes), se busca con la frase inicial
-     *      del resumen, que aporta contexto ("Los hongos se reproducen
-     *      mediante esporas" → artículo Fungi).
-     * 2. Descargar las imágenes del/los artículos encontrados con sus
-     *    metadatos (url, autor, licencia, descripción) y filtrarlas.
+     *    - Si no existe (o da pocas imágenes), se busca con la primera
+     *      cláusula del resumen, que aporta contexto ("Los hongos se
+     *      reproducen mediante esporas" → artículo Fungi).
+     * 2. Tomar la imagen principal (`pageimage`) de cada artículo, que es la
+     *    elegida por los editores para representar el tema. De la galería del
+     *    artículo solo se agregan imágenes cuyo título o descripción menciona
+     *    términos de la nota (evita ejemplos tangenciales como una radiografía
+     *    de artritis reumatoide en una nota de inmunología).
      * 3. Fallback: si no hubo imágenes, búsqueda clásica de archivos con las
      *    palabras clave locales (ahora frases de varias palabras).
      *
@@ -282,18 +293,18 @@ object NoteImagesRepository {
     }
 
     private suspend fun searchLanguage(lang: String, plan: SearchPlan): List<NoteImage> {
-        val collected = mutableListOf<NoteImage>()
         val triedArticles = mutableSetOf<String>()
+        var collected: List<NoteImage> = emptyList()
 
         // 1) Articulo con el titulo exacto de la nota.
         plan.exactTitle?.let { wanted ->
-            val exact = lookupArticle(lang, wanted)
-            if (exact != null) {
-                triedArticles += exact
-                collected += collectArticleImages(lang, listOf(exact), plan)
-                if (collected.size >= ENOUGH_IMAGES) return collected.take(MAX_RESULTS)
+            val hit = lookupArticle(lang, wanted)
+            if (hit != null) {
+                triedArticles += hit.title
+                collected = imagesForArticles(lang, listOf(hit), plan)
             }
         }
+        if (collected.size >= ENOUGH_IMAGES) return collected.take(MAX_RESULTS)
 
         // 2) Busqueda por contexto (primera clausula del resumen) en articulos.
         //    Si no hay resultados se prueban consultas cada vez mas cortas.
@@ -304,12 +315,15 @@ object NoteImagesRepository {
             kw?.split(' ')?.take(3)?.joinToString(" ")
         ).distinct()
         for (query in queries) {
-            val titles = searchArticles(lang, query, MAX_ARTICLES).filterNot { it in triedArticles }
-            if (titles.isEmpty()) continue
-            triedArticles += titles
-            collected += collectArticleImages(lang, titles, plan)
-            if (collected.isNotEmpty()) return collected.distinctBy { it.id }.take(MAX_RESULTS)
+            val hits = searchArticles(lang, query, MAX_ARTICLES).filterNot { it.title in triedArticles }
+            if (hits.isEmpty()) continue
+            triedArticles += hits.map { it.title }
+            val more = imagesForArticles(lang, hits, plan)
+            if (more.isEmpty()) continue
+            val merged = (collected + more).distinctBy { it.id }.take(MAX_RESULTS)
+            if (merged.isNotEmpty()) return merged
         }
+        if (collected.isNotEmpty()) return collected.take(MAX_RESULTS)
 
         // 3) Fallback: busqueda de archivos con las palabras clave locales,
         //    acotadas a los 3 terminos mas importantes para no exigir demasiado.
@@ -325,50 +339,67 @@ object NoteImagesRepository {
         return emptyList()
     }
 
-    private suspend fun collectArticleImages(
+    /**
+     * Imágenes de una lista ordenada de artículos.
+     *
+     * Se prioriza la **imagen principal del artículo** (`pageimage`): es la que
+     * los editores eligen para representar el tema. Las imágenes sueltas de la
+     * galería pueden ser ejemplos tangenciales (p. ej. una radiografía de
+     * artritis reumatoide en un artículo de inmunología) aunque el texto de la
+     * nota nunca las mencione, así que solo se agregan si su título o
+     * descripción contiene algún término de la nota.
+     */
+    private suspend fun imagesForArticles(
         lang: String,
-        articles: List<String>,
+        hits: List<ArticleHit>,
         plan: SearchPlan
     ): List<NoteImage> {
-        val byArticle = mutableListOf<Pair<Int, List<NoteImage>>>()
-        var count = 0
-        for ((index, article) in articles.withIndex()) {
-            val images = fetchArticleImages(lang, article)
-            if (images.isNotEmpty()) {
-                byArticle += index to images
-                count += images.size
+        val result = mutableListOf<NoteImage>()
+
+        // 1) Imagen principal de cada artículo (una sola petición para todas).
+        val leadFiles = hits.mapNotNull { hit -> hit.leadImage?.takeIf { it.isNotBlank() } }.distinct()
+        if (leadFiles.isNotEmpty()) {
+            val leadImages = fetchFileImages(lang, leadFiles)
+            for (hit in hits) {
+                val name = hit.leadImage ?: continue
+                val match = leadImages.firstOrNull { fileKey(it.id) == fileKey(name) } ?: continue
+                if (result.none { it.id == match.id }) result += match
             }
-            if (count >= ENOUGH_IMAGES * 2) break
         }
-        return mergeArticleResults(plan.matchTerms(), byArticle)
+
+        // 2) Galería del artículo, solo imágenes que mencionan términos de la nota.
+        val terms = plan.matchTerms()
+        if (terms.isNotEmpty()) {
+            for ((index, hit) in hits.withIndex()) {
+                if (index >= MAX_ARTICLE_SCAN || result.size >= MAX_RESULTS) break
+                val articleImages = fetchArticleImages(lang, hit.title)
+                for (image in articleImages) {
+                    if (result.size >= MAX_RESULTS) break
+                    if (imageMatchesTerms(image, terms) && result.none { it.id == image.id }) {
+                        result += image
+                    }
+                }
+            }
+        }
+        return result
     }
 
-    private fun mergeArticleResults(
-        terms: List<String>,
-        resultsByArticle: List<Pair<Int, List<NoteImage>>>
-    ): List<NoteImage> {
-        // El articulo principal (mejor match) domina; los siguientes completan.
-        val weights = doubleArrayOf(30.0, 12.0, 6.0)
-        val scores = HashMap<String, Double>()
-        val images = HashMap<String, NoteImage>()
-
-        for ((articleIndex, results) in resultsByArticle) {
-            val weight = weights.getOrElse(articleIndex) { 4.0 }
-            results.forEachIndexed { rank, image ->
-                var score = weight * (results.size - rank).coerceAtLeast(1)
-                val haystack = (image.id + " " + image.caption).lowercase()
-                if (terms.any { it.length >= 3 && haystack.contains(it) }) {
-                    score *= 1.6
-                }
-                if (!images.containsKey(image.id)) images[image.id] = image
-                scores[image.id] = (scores[image.id] ?: 0.0) + score
-            }
-        }
-
-        return images.keys
-            .sortedWith(compareByDescending<String> { scores[it] ?: 0.0 })
-            .take(MAX_RESULTS)
-            .mapNotNull { images[it] }
+    private suspend fun fetchFileImages(wikiLanguage: String, fileNames: List<String>): List<NoteImage> {
+        val body = fetchJson(
+            wikiLanguage,
+            listOf(
+                "action" to "query",
+                "format" to "json",
+                "titles" to fileNames.joinToString("|") { name -> "File:$name" },
+                "prop" to "imageinfo",
+                "iiprop" to "url|extmetadata|mime|size",
+                "iiurlwidth" to "1280"
+            ),
+            "lead image info"
+        ) ?: return emptyList()
+        val parsed = parseWikipediaResponse(body).take(fileNames.size)
+        providerLogDebug(TAG, "Lead images lang=$wikiLanguage files=$fileNames -> ${parsed.size}")
+        return parsed
     }
 
     private suspend fun fetchJson(
@@ -395,42 +426,46 @@ object NoteImagesRepository {
         }
     }
 
-    private suspend fun lookupArticle(wikiLanguage: String, title: String): String? {
+    private suspend fun lookupArticle(wikiLanguage: String, title: String): ArticleHit? {
         val body = fetchJson(
             wikiLanguage,
             listOf(
                 "action" to "query",
                 "format" to "json",
                 "titles" to title,
-                "redirects" to "1"
+                "redirects" to "1",
+                "prop" to "pageimages",
+                "piprop" to "name"
             ),
             "title lookup \"$title\""
         ) ?: return null
-        val resolved = parseTitleLookup(body)
-        providerLogDebug(TAG, "Title lookup lang=$wikiLanguage \"$title\" -> ${resolved ?: "(missing)"}")
-        return resolved
+        val hit = parseArticleLookup(body)
+        providerLogDebug(TAG, "Title lookup lang=$wikiLanguage \"$title\" -> ${hit?.title ?: "(missing)"}")
+        return hit
     }
 
     private suspend fun searchArticles(
         wikiLanguage: String,
         query: String,
         limit: Int
-    ): List<String> {
+    ): List<ArticleHit> {
         val body = fetchJson(
             wikiLanguage,
             listOf(
                 "action" to "query",
                 "format" to "json",
-                "list" to "search",
-                "srnamespace" to "0",
-                "srlimit" to limit.coerceIn(1, 10).toString(),
-                "srsearch" to query
+                "generator" to "search",
+                "gsrsearch" to query,
+                "gsrnamespace" to "0",
+                "gsrlimit" to limit.coerceIn(1, 10).toString(),
+                "prop" to "pageimages",
+                "piprop" to "name"
             ),
             "article search \"$query\""
         ) ?: return emptyList()
-        val titles = parseSearchTitles(body).take(limit)
-        providerLogDebug(TAG, "Article search lang=$wikiLanguage query=\"$query\" -> $titles")
-        return titles
+        val hits = parseSearchArticles(body).take(limit)
+        providerLogDebug(TAG, "Article search lang=$wikiLanguage query=\"$query\" -> ${hits.map { it.title }}")
+        return hits
     }
 
     private suspend fun fetchArticleImages(wikiLanguage: String, article: String): List<NoteImage> {
@@ -505,10 +540,11 @@ object NoteImagesRepository {
         }
 
     /**
-     * Título canónico del artículo si la página existe (y tras seguir redirects);
-     * `null` si no existe o si la respuesta no es válida.
+     * Artículo resuelto por `titles=...`: título canónico (tras seguir
+     * redirects) y nombre de su imagen principal; `null` si no existe o si la
+     * respuesta no es válida.
      */
-    internal fun parseTitleLookup(rawJson: String): String? {
+    internal fun parseArticleLookup(rawJson: String): ArticleHit? {
         val root = parseJsonObjectOrNull(rawJson) ?: return null
         val query = root["query"] as? JsonObject ?: return null
         val pages = query["pages"] as? JsonObject ?: return null
@@ -518,25 +554,43 @@ object NoteImagesRepository {
             val pageId = page["pageid"].asIntOrNull() ?: continue
             if (pageId <= 0) continue
             val title = page["title"].asString()
-            if (title.isNotBlank()) return title
+            if (title.isBlank()) continue
+            return parseArticleHit(page)
         }
         return null
     }
 
-    /** Títulos de los artículos devueltos por `list=search`, en orden de relevancia. */
-    internal fun parseSearchTitles(rawJson: String): List<String> {
+    /** Artículos devueltos por `generator=search`, en orden de relevancia. */
+    internal fun parseSearchArticles(rawJson: String): List<ArticleHit> {
         val root = parseJsonObjectOrNull(rawJson) ?: return emptyList()
-        val search = (root["query"] as? JsonObject)?.get("search") as? JsonArray ?: return emptyList()
-        return search
+        val pages = (root["query"] as? JsonObject)?.get("pages") as? JsonObject ?: return emptyList()
+        return pages.values
             .mapNotNull { element ->
-                val obj = element as? JsonObject ?: return@mapNotNull null
-                val title = obj["title"].asString()
+                val page = element as? JsonObject ?: return@mapNotNull null
+                if (page.containsKey("missing") || page.containsKey("invalid")) return@mapNotNull null
+                val title = page["title"].asString()
                 if (title.isBlank()) return@mapNotNull null
-                (obj["index"].asIntOrNull() ?: Int.MAX_VALUE) to title
+                (page["index"].asIntOrNull() ?: Int.MAX_VALUE) to parseArticleHit(page)
             }
             .sortedBy { it.first }
             .map { it.second }
-            .distinct()
+            .distinctBy { it.title }
+    }
+
+    private fun parseArticleHit(page: JsonObject): ArticleHit =
+        ArticleHit(
+            title = page["title"].asString(),
+            leadImage = page["pageimage"].asString().takeIf { it.isNotBlank() }
+        )
+
+    /** Normaliza el nombre de archivo para comparar `pageimage` con el título de página. */
+    internal fun fileKey(title: String): String =
+        title.substringAfter(':', title).replace('_', ' ').trim().lowercase()
+
+    /** true si el título o la descripción de la imagen menciona algún término de la nota. */
+    internal fun imageMatchesTerms(image: NoteImage, terms: List<String>): Boolean {
+        val haystack = (image.id + " " + image.caption).lowercase()
+        return terms.any { term -> term.length >= 3 && haystack.contains(term) }
     }
 
     internal fun parseWikipediaResponse(rawJson: String): List<NoteImage> {

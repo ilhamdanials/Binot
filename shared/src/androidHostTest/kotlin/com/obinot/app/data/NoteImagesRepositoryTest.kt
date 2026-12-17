@@ -158,21 +158,30 @@ class NoteImagesRepositoryTest {
     // ---------------------------------------------------------- API parsing
 
     @Test
-    fun parseTitleLookup_returnsCanonicalTitleWhenPageExists() {
+    fun parseArticleLookup_returnsCanonicalTitleAndLeadImage() {
         val json = """
             {
               "query": {
                 "pages": {
-                  "7271": {"pageid": 7271, "ns": 0, "title": "Fotosíntesis", "contentmodel": "wikitext"}
+                  "7271": {
+                    "pageid": 7271,
+                    "ns": 0,
+                    "title": "Fotosíntesis",
+                    "pageimage": "Photosynthesis_es.svg",
+                    "contentmodel": "wikitext"
+                  }
                 }
               }
             }
         """.trimIndent()
-        assertEquals("Fotosíntesis", NoteImagesRepository.parseTitleLookup(json))
+        assertEquals(
+            ArticleHit(title = "Fotosíntesis", leadImage = "Photosynthesis_es.svg"),
+            NoteImagesRepository.parseArticleLookup(json)
+        )
     }
 
     @Test
-    fun parseTitleLookup_returnsNullWhenMissing() {
+    fun parseArticleLookup_returnsNullWhenMissing() {
         val json = """
             {
               "query": {
@@ -182,36 +191,71 @@ class NoteImagesRepositoryTest {
               }
             }
         """.trimIndent()
-        assertNull(NoteImagesRepository.parseTitleLookup(json))
+        assertNull(NoteImagesRepository.parseArticleLookup(json))
     }
 
     @Test
-    fun parseTitleLookup_returnsNullForInvalidJson() {
-        assertNull(NoteImagesRepository.parseTitleLookup("not json"))
+    fun parseArticleLookup_returnsNullForInvalidJson() {
+        assertNull(NoteImagesRepository.parseArticleLookup("not json"))
     }
 
     @Test
-    fun parseSearchTitles_ordersBySearchIndex() {
+    fun parseSearchArticles_ordersByIndexAndKeepsLeadImage() {
         val json = """
             {
               "query": {
-                "search": [
-                  {"ns": 0, "title": "Fungi", "index": 2},
-                  {"ns": 0, "title": "Espora", "index": 1},
-                  {"ns": 0, "title": "Reproducción sexual", "index": 3}
-                ]
+                "pages": {
+                  "10": {"pageid": 10, "index": 2, "ns": 0, "title": "Conidio", "pageimage": "Hyaloperonospora-parasitica-conidiophore.jpg"},
+                  "11": {"pageid": 11, "index": 1, "ns": 0, "title": "Fungi", "pageimage": "Fungi_collage.jpg"},
+                  "12": {"pageid": 12, "index": 3, "ns": 0, "title": "Basidiomycota"}
+                }
               }
             }
         """.trimIndent()
         assertEquals(
-            listOf("Espora", "Fungi", "Reproducción sexual"),
-            NoteImagesRepository.parseSearchTitles(json)
+            listOf(
+                ArticleHit(title = "Fungi", leadImage = "Fungi_collage.jpg"),
+                ArticleHit(title = "Conidio", leadImage = "Hyaloperonospora-parasitica-conidiophore.jpg"),
+                ArticleHit(title = "Basidiomycota", leadImage = null)
+            ),
+            NoteImagesRepository.parseSearchArticles(json)
         )
     }
 
     @Test
-    fun parseSearchTitles_emptyOnMalformedResponse() {
-        assertTrue(NoteImagesRepository.parseSearchTitles("{}").isEmpty())
+    fun parseSearchArticles_emptyOnMalformedResponse() {
+        assertTrue(NoteImagesRepository.parseSearchArticles("{}").isEmpty())
+    }
+
+    @Test
+    fun fileKey_normalizesLocalizedFilePrefixAndUnderscores() {
+        assertEquals(
+            NoteImagesRepository.fileKey("Archivo:Fungi collage.jpg"),
+            NoteImagesRepository.fileKey("Fungi_collage.jpg")
+        )
+    }
+
+    @Test
+    fun imageMatchesTerms_rejectsTangentialGalleryImages() {
+        val arthritisImage = NoteImage(
+            id = "Archivo:X-ray of rheumatoid arthritis.jpg",
+            thumbUrl = "t",
+            fullUrl = "f",
+            pageUrl = "p",
+            caption = "Hand radiograph showing rheumatoid arthritis",
+            author = "",
+            license = "",
+            width = 800,
+            height = 600
+        )
+        val immuneTerms = listOf("inmunitario", "linfocitos", "anticuerpos")
+        assertFalse(NoteImagesRepository.imageMatchesTerms(arthritisImage, immuneTerms))
+
+        val matched = arthritisImage.copy(
+            id = "Archivo:Linfocitos T.jpg",
+            caption = "Linfocitos T citotóxicos"
+        )
+        assertTrue(NoteImagesRepository.imageMatchesTerms(matched, immuneTerms))
     }
 
     // -------------------------------------------------- metadata and filters
