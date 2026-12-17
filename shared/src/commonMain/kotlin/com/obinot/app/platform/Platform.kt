@@ -69,6 +69,9 @@ interface AudioPlayerHandle {
 /** Creates a player prepared for the local file at [path]. Throws when it can't be opened. */
 expect fun createAudioPlayer(path: String, onCompletion: () -> Unit): AudioPlayerHandle
 
+/** True when running on an Android emulator (always false on iOS). */
+expect fun platformIsEmulator(): Boolean
+
 // ------------------------------------------------------------
 // Files / SAF URIs
 // ------------------------------------------------------------

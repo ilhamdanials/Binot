@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import com.obinot.app.utils.PlatformAudioCompressor
 import com.obinot.app.utils.RecordingService
 import java.io.File
@@ -71,3 +72,6 @@ actual fun createAudioPlayer(path: String, onCompletion: () -> Unit): AudioPlaye
         override fun release() { player.release() }
     }
 }
+
+actual fun platformIsEmulator(): Boolean =
+    Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("Emulator")

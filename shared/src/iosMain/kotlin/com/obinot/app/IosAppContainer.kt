@@ -7,6 +7,8 @@ import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
 import com.obinot.app.data.createIosSettingsDataStore
+import com.obinot.app.utils.AudioRecorder
+import com.obinot.app.utils.IosAudioRecorder
 import kotlinx.coroutines.Dispatchers
 import platform.Foundation.NSHomeDirectory
 import com.obinot.app.platform.ioDispatcher
@@ -25,6 +27,8 @@ class IosAppContainer {
     val settingsRepository: SettingsRepository by lazy {
         SettingsRepository(createIosSettingsDataStore())
     }
+
+    val audioRecorderManager: AudioRecorder by lazy { IosAudioRecorder() }
 }
 
 /** Single app container shared by the SwiftUI bridge and the Compose entry point. */

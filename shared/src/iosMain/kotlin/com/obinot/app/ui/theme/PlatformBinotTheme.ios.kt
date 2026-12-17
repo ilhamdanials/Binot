@@ -13,10 +13,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * iOS mirror of Android's Material 3 Expressive theme (`Theme.kt`), without
- * MaterialKolor: Duo Mode uses the exact same light/dark schemes, AMOLED uses
- * pure-black surfaces, and the other color styles derive palettes from a seed
- * color matching the style.
+ * iOS theme: two palettes — Duo Mode (exact match with Android's Duo Mode)
+ * and a Material 3 baseline palette — each with light, dark and AMOLED modes.
  */
 private val ExpressiveShapes = Shapes(
     small = RoundedCornerShape(16.dp),
@@ -127,115 +125,95 @@ private val DuoDarkColorScheme = darkColorScheme(
     onTertiaryFixedVariant = Color(0xFF0B544D)
 )
 
-private fun mix(a: Color, b: Color, amount: Float): Color {
-    val t = amount.coerceIn(0f, 1f)
-    return Color(
-        red = a.red + (b.red - a.red) * t,
-        green = a.green + (b.green - a.green) * t,
-        blue = a.blue + (b.blue - a.blue) * t,
-        alpha = a.alpha + (b.alpha - a.alpha) * t
-    )
-}
+private val MaterialLightColorScheme = lightColorScheme(
+    primary = Color(0xFF6750A4),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFEADDFF),
+    onPrimaryContainer = Color(0xFF21005D),
+    inversePrimary = Color(0xFFD0BCFF),
+    secondary = Color(0xFF625B71),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE8DEF8),
+    onSecondaryContainer = Color(0xFF1D192B),
+    tertiary = Color(0xFF7D5260),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFFD8E4),
+    onTertiaryContainer = Color(0xFF31111D),
+    background = Color(0xFFFFFBFE),
+    onBackground = Color(0xFF1C1B1F),
+    surface = Color(0xFFFFFBFE),
+    onSurface = Color(0xFF1C1B1F),
+    surfaceVariant = Color(0xFFE7E0EC),
+    onSurfaceVariant = Color(0xFF49454F),
+    surfaceTint = Color(0xFF6750A4),
+    surfaceBright = Color(0xFFFFFBFE),
+    surfaceDim = Color(0xFFDED8E1),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF7F2FA),
+    surfaceContainer = Color(0xFFF3EDF7),
+    surfaceContainerHigh = Color(0xFFECE6F0),
+    surfaceContainerHighest = Color(0xFFE6E0E9),
+    inverseSurface = Color(0xFF313033),
+    inverseOnSurface = Color(0xFFF4EFF4),
+    error = Color(0xFFB3261E),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFF9DEDC),
+    onErrorContainer = Color(0xFF410E0B),
+    outline = Color(0xFF79747E),
+    outlineVariant = Color(0xFFCAC4D0),
+    scrim = Color(0xFF000000),
+    primaryFixed = Color(0xFFEADDFF),
+    primaryFixedDim = Color(0xFFD0BCFF),
+    onPrimaryFixed = Color(0xFF21005D),
+    onPrimaryFixedVariant = Color(0xFF4F378B),
+    secondaryFixed = Color(0xFFE8DEF8),
+    secondaryFixedDim = Color(0xFFCCC2DC),
+    onSecondaryFixed = Color(0xFF1D192B),
+    onSecondaryFixedVariant = Color(0xFF4A4458),
+    tertiaryFixed = Color(0xFFFFD8E4),
+    tertiaryFixedDim = Color(0xFFEFB8C8),
+    onTertiaryFixed = Color(0xFF31111D),
+    onTertiaryFixedVariant = Color(0xFF633B48)
+)
 
-private fun seedColorFor(style: ColorStyle): Color = when (style) {
-    ColorStyle.TONAL_SPOT -> PrimaryPurple
-    ColorStyle.VIBRANT -> VibrantPink
-    ColorStyle.EXPRESSIVE -> PrimaryPurple
-    ColorStyle.FRUIT_SALAD -> VibrantOrange
-    ColorStyle.NEUTRAL -> Color(0xFF6E6E7A)
-    ColorStyle.FIDELITY -> PrimaryPurple
-    ColorStyle.MONOCHROME -> Color(0xFF6B6B6B)
-    ColorStyle.DUO_MODE -> PrimaryPurple
-}
-
-private fun buildLightScheme(seed: Color, monochrome: Boolean): ColorScheme {
-    val base = if (monochrome) Color(0xFF3A3A3A) else seed
-    val ink = Color(0xFF141416)
-    val background = mix(Color.White, base, 0.03f)
-    return lightColorScheme(
-        primary = base,
-        onPrimary = Color.White,
-        primaryContainer = mix(Color.White, base, 0.20f),
-        onPrimaryContainer = mix(base, Color.Black, 0.35f),
-        inversePrimary = mix(Color.White, base, 0.55f),
-        secondary = mix(base, Color(0xFF555555), 0.30f),
-        onSecondary = Color.White,
-        secondaryContainer = mix(Color.White, base, 0.14f),
-        onSecondaryContainer = mix(base, Color.Black, 0.45f),
-        tertiary = mix(base, Color(0xFF22D3EE), 0.45f),
-        onTertiary = Color.White,
-        tertiaryContainer = mix(Color.White, Color(0xFF22D3EE), 0.22f),
-        onTertiaryContainer = Color(0xFF003641),
-        background = background,
-        onBackground = ink,
-        surface = background,
-        onSurface = ink,
-        surfaceVariant = mix(Color.White, base, 0.09f),
-        onSurfaceVariant = Color(0xFF4A4A4A),
-        surfaceTint = base,
-        inverseSurface = Color(0xFF1C1C1C),
-        inverseOnSurface = Color(0xFFF7F7F7),
-        error = Color(0xFFB3261E),
-        onError = Color.White,
-        errorContainer = Color(0xFFF9DEDC),
-        onErrorContainer = Color(0xFF410E0B),
-        outline = mix(Color.White, base, 0.32f),
-        outlineVariant = mix(Color.White, base, 0.16f),
-        scrim = Color.Black,
-        surfaceBright = Color.White,
-        surfaceDim = mix(Color(0xFFE8E8EA), base, 0.06f),
-        surfaceContainerLowest = Color.White,
-        surfaceContainerLow = mix(Color(0xFFF7F7F9), base, 0.05f),
-        surfaceContainer = mix(Color(0xFFF4F4F7), base, 0.06f),
-        surfaceContainerHigh = mix(Color(0xFFEFEFF2), base, 0.08f),
-        surfaceContainerHighest = mix(Color(0xFFE8E8EC), base, 0.09f)
-    )
-}
-
-private fun buildDarkScheme(seed: Color, monochrome: Boolean, amoled: Boolean): ColorScheme {
-    val base = if (monochrome) Color(0xFFB8B8B8) else seed
-    val background = if (amoled) Color.Black else mix(Color(0xFF141416), base, 0.10f)
-    val surface = if (amoled) Color.Black else mix(Color(0xFF16171C), base, 0.12f)
-    val primary = mix(base, Color.White, 0.35f)
-    return darkColorScheme(
-        primary = primary,
-        onPrimary = Color(0xFF141414),
-        primaryContainer = mix(Color(0xFF1E1F28), base, 0.38f),
-        onPrimaryContainer = Color(0xFFF5F5F5),
-        inversePrimary = mix(base, Color.Black, 0.20f),
-        secondary = mix(base, Color.White, 0.25f),
-        onSecondary = Color(0xFF141414),
-        secondaryContainer = mix(Color(0xFF1C1D24), base, 0.34f),
-        onSecondaryContainer = Color(0xFFEDE9FF),
-        tertiary = mix(base, Color(0xFF22D3EE), 0.45f),
-        onTertiary = Color(0xFF003641),
-        tertiaryContainer = mix(Color(0xFF0B3A44), base, 0.20f),
-        onTertiaryContainer = Color(0xFFC5F6FF),
-        background = background,
-        onBackground = Color(0xFFF5F5F5),
-        surface = surface,
-        onSurface = Color(0xFFF5F5F5),
-        surfaceVariant = if (amoled) Color(0xFF0E0E10) else mix(Color(0xFF1C1C1C), base, 0.13f),
-        onSurfaceVariant = Color(0xFFC7C7C7),
-        surfaceTint = primary,
-        inverseSurface = Color(0xFFF5F5F5),
-        inverseOnSurface = Color(0xFF111111),
-        error = Color(0xFFF2B8B5),
-        onError = Color(0xFF601410),
-        errorContainer = Color(0xFF8C1D18),
-        onErrorContainer = Color(0xFFF9DEDC),
-        outline = mix(Color(0xFF38383C), base, 0.25f),
-        outlineVariant = if (amoled) Color(0xFF1F1F22) else mix(Color(0xFF2E2E32), base, 0.18f),
-        scrim = Color.Black,
-        surfaceBright = if (amoled) Color(0xFF141416) else mix(Color(0xFF2A2A2A), base, 0.14f),
-        surfaceDim = if (amoled) Color.Black else background,
-        surfaceContainerLowest = if (amoled) Color.Black else mix(Color(0xFF0B0B0D), base, 0.10f),
-        surfaceContainerLow = if (amoled) Color(0xFF050505) else mix(Color(0xFF111113), base, 0.12f),
-        surfaceContainer = if (amoled) Color(0xFF0A0A0A) else mix(Color(0xFF141418), base, 0.13f),
-        surfaceContainerHigh = if (amoled) Color(0xFF101012) else mix(Color(0xFF1B1B20), base, 0.14f),
-        surfaceContainerHighest = if (amoled) Color(0xFF161618) else mix(Color(0xFF232329), base, 0.15f)
-    )
-}
+private fun materialDarkColorScheme(amoled: Boolean): ColorScheme = darkColorScheme(
+    primary = Color(0xFFD0BCFF),
+    onPrimary = Color(0xFF381E72),
+    primaryContainer = if (amoled) Color(0xFF2A2140) else Color(0xFF4F378B),
+    onPrimaryContainer = Color(0xFFEADDFF),
+    inversePrimary = Color(0xFF6750A4),
+    secondary = Color(0xFFCCC2DC),
+    onSecondary = Color(0xFF332D41),
+    secondaryContainer = if (amoled) Color(0xFF232028) else Color(0xFF4A4458),
+    onSecondaryContainer = Color(0xFFE8DEF8),
+    tertiary = Color(0xFFEFB8C8),
+    onTertiary = Color(0xFF492532),
+    tertiaryContainer = if (amoled) Color(0xFF33222A) else Color(0xFF633B48),
+    onTertiaryContainer = Color(0xFFFFD8E4),
+    background = if (amoled) Color(0xFF000000) else Color(0xFF1C1B1F),
+    onBackground = Color(0xFFE6E1E5),
+    surface = if (amoled) Color(0xFF000000) else Color(0xFF1C1B1F),
+    onSurface = Color(0xFFE6E1E5),
+    surfaceVariant = if (amoled) Color(0xFF1A1A1D) else Color(0xFF49454F),
+    onSurfaceVariant = Color(0xFFCAC4D0),
+    surfaceTint = Color(0xFFD0BCFF),
+    surfaceBright = if (amoled) Color(0xFF1C1B1F) else Color(0xFF3B383E),
+    surfaceDim = if (amoled) Color(0xFF000000) else Color(0xFF141218),
+    surfaceContainerLowest = if (amoled) Color(0xFF000000) else Color(0xFF0F0D13),
+    surfaceContainerLow = if (amoled) Color(0xFF080809) else Color(0xFF1D1B20),
+    surfaceContainer = if (amoled) Color(0xFF0B0B0D) else Color(0xFF211F26),
+    surfaceContainerHigh = if (amoled) Color(0xFF111114) else Color(0xFF2B2930),
+    surfaceContainerHighest = if (amoled) Color(0xFF17171A) else Color(0xFF36343B),
+    inverseSurface = Color(0xFFE6E1E5),
+    inverseOnSurface = Color(0xFF313033),
+    error = Color(0xFFF2B8B5),
+    onError = Color(0xFF601410),
+    errorContainer = Color(0xFF8C1D18),
+    onErrorContainer = Color(0xFFF9DEDC),
+    outline = Color(0xFF938F99),
+    outlineVariant = if (amoled) Color(0xFF26262A) else Color(0xFF49454F),
+    scrim = Color(0xFF000000)
+)
 
 @Composable
 actual fun PlatformBinotTheme(
@@ -264,19 +242,7 @@ actual fun PlatformBinotTheme(
         return
     }
 
-    val scheme = if (isDark) {
-        buildDarkScheme(
-            seed = seedColorFor(colorStyle),
-            monochrome = colorStyle == ColorStyle.MONOCHROME,
-            amoled = isAmoled
-        )
-    } else {
-        buildLightScheme(
-            seed = seedColorFor(colorStyle),
-            monochrome = colorStyle == ColorStyle.MONOCHROME
-        )
-    }
-
+    val scheme = if (isDark) materialDarkColorScheme(isAmoled) else MaterialLightColorScheme
     CompositionLocalProvider(LocalIsDuoMode provides false) {
         MaterialTheme(
             colorScheme = scheme,

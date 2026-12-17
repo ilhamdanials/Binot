@@ -13,6 +13,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.launch
+import platform.AVFAudio.AVAudioSession
+import platform.AVFAudio.AVAudioSessionRecordPermissionGranted
 import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSBundle
 import platform.Foundation.NSNotificationCenter
@@ -29,6 +31,7 @@ import platform.UniformTypeIdentifiers.UTType
 import platform.UniformTypeIdentifiers.UTTypeAudio
 import platform.UniformTypeIdentifiers.UTTypeData
 import platform.UniformTypeIdentifiers.UTTypeImage
+import platform.UniformTypeIdentifiers.UTTypeItem
 import platform.darwin.NSObject
 
 /** Holds the currently presented share sheet target. */
@@ -130,16 +133,20 @@ private fun iosFormatTypes(mimeTypes: Array<String>): List<UTType> {
     val types = mutableListOf<UTType>()
     for (mime in mimeTypes) {
         when {
-            mime == "*/*" || mime.startsWith("application/") || mime == "application/octet-stream" -> {
+            mime == "*/*" -> {
+                types.add(UTTypeItem)
+                UTType.typeWithIdentifier("com.obinot.app.binot")?.let { types.add(it) }
+            }
+            mime.startsWith("application/") || mime == "application/octet-stream" -> {
                 types.add(UTTypeData)
                 UTType.typeWithIdentifier("com.obinot.app.binot")?.let { types.add(it) }
             }
             mime.startsWith("audio/") -> types.add(UTTypeAudio)
             mime.startsWith("image/") -> types.add(UTTypeImage)
-            else -> types.add(UTTypeData)
+            else -> types.add(UTTypeItem)
         }
     }
-    if (types.isEmpty()) types.add(UTTypeData)
+    if (types.isEmpty()) types.add(UTTypeItem)
     return types.distinct()
 }
 
@@ -336,4 +343,28 @@ actual fun PlatformAudioFilePickerSheetHost(
     onFileSelected: (PlatformUri) -> Unit
 ) {
     // iOS uses the native SwiftUI file importer.
+}
+
+private fun iosMicrophoneGranted(): Boolean =
+    try {
+        AVAudioSession.sharedInstance().recordPermission == AVAudioSessionRecordPermissionGranted
+    } catch (_: Exception) {
+        false
+    }
+
+@Composable
+actual fun rememberMicrophonePermission(): MicrophonePermissionState {
+    var granted by remember { mutableStateOf(iosMicrophoneGranted()) }
+    return MicrophonePermissionState(
+        hasPermission = granted,
+        request = {
+            try {
+                AVAudioSession.sharedInstance().requestRecordPermission { allowed ->
+                    iosRunOnMain { granted = allowed }
+                }
+            } catch (_: Exception) {
+                // Permission request failed; leave state unchanged.
+            }
+        }
+    )
 }

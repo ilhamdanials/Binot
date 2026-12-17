@@ -12,8 +12,10 @@ struct ObinotApp: App {
 }
 
 struct ComposeView: UIViewControllerRepresentable {
+    let onOpenSettings: () -> Void
+
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        MainViewControllerKt.MainViewController(onOpenSettings: onOpenSettings)
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
@@ -31,31 +33,30 @@ struct ContentView: View {
     }
 }
 
-/// Hybrid shell: Compose hosts the core screens (History, Result, Trash) while
-/// SwiftUI hosts the native ones (recording sheet, settings).
+/// Hybrid shell: Compose hosts the shared screens (Record, History, Result,
+/// Trash) with Android's pill navigation; SwiftUI only hosts Settings.
 struct RootView: View {
     @StateObject private var settingsBridge = SettingsBridge()
-    @State private var selectedTab = 0
+    @State private var showSettings = false
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            ComposeView()
-                .ignoresSafeArea(.all)
-                .tabItem { Label("Notas", systemImage: "list.bullet") }
-                .tag(0)
-
-            RecordingTab(onRecordingReady: { selectedTab = 0 })
-                .tabItem { Label("Grabar", systemImage: "mic.fill") }
-                .tag(1)
-
-            NavigationStack {
-                SettingsView(
-                    bridge: settingsBridge,
-                    appVersion: RootView.appVersion
-                )
+        Group {
+            if showSettings {
+                NavigationStack {
+                    SettingsView(
+                        bridge: settingsBridge,
+                        appVersion: RootView.appVersion
+                    )
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cerrar") { showSettings = false }
+                        }
+                    }
+                }
+            } else {
+                ComposeView(onOpenSettings: { showSettings = true })
+                    .ignoresSafeArea(.all)
             }
-            .tabItem { Label("Ajustes", systemImage: "gearshape.fill") }
-            .tag(2)
         }
         .task {
             if !settingsBridge.isLoaded { await settingsBridge.load() }
@@ -67,7 +68,7 @@ struct RootView: View {
 
     /// Opens `.binot` documents shared from the Files app: copies the
     /// (security-scoped) URL into a temp file, imports it through the shared
-    /// Kotlin layer and switches to the notes tab so Compose can show it.
+    /// Kotlin layer and returns to Compose so it can show the imported note.
     @MainActor
     private func handleIncomingFile(_ url: URL) async {
         let scoped = url.startAccessingSecurityScopedResource()
@@ -81,7 +82,7 @@ struct RootView: View {
             defer { try? FileManager.default.removeItem(at: tmp) }
             if let boxed = try await IosAppBridge.shared.importBinotFile(filePath: tmp.path) {
                 _ = Int(truncating: boxed)
-                selectedTab = 0
+                showSettings = false
             }
         } catch {
             // No se pudo copiar el archivo entrante; se ignora silenciosamente.

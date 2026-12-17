@@ -104,3 +104,12 @@ expect fun PlatformAudioFilePickerSheetHost(
     onDismiss: () -> Unit,
     onFileSelected: (PlatformUri) -> Unit
 )
+
+/** Microphone permission state + request callback for RecordScreen. */
+class MicrophonePermissionState(
+    val hasPermission: Boolean,
+    val request: () -> Unit
+)
+
+@Composable
+expect fun rememberMicrophonePermission(): MicrophonePermissionState

@@ -1,8 +1,10 @@
 package com.obinot.app.platform
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,6 +23,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.AudioFilePickerSheet
 import com.obinot.app.ui.components.ObinotFilePickerSheet
@@ -287,6 +290,26 @@ actual fun PlatformAudioFilePickerSheetHost(
     onFileSelected: (PlatformUri) -> Unit
 ) {
     AudioFilePickerSheet(onDismiss = onDismiss, onFileSelected = onFileSelected)
+}
+
+@Composable
+actual fun rememberMicrophonePermission(): MicrophonePermissionState {
+    val context = LocalContext.current
+    var granted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { allowed -> granted = allowed }
+    return MicrophonePermissionState(
+        hasPermission = granted,
+        request = { launcher.launch(Manifest.permission.RECORD_AUDIO) }
+    )
 }
 
 @Composable

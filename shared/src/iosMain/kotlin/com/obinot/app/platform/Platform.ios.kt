@@ -93,6 +93,8 @@ actual suspend fun compressAudio(
 actual fun createAudioPlayer(path: String, onCompletion: () -> Unit): AudioPlayerHandle =
     IosAudioPlayer(path, onCompletion)
 
+actual fun platformIsEmulator(): Boolean = false
+
 private class IosAudioPlayerDelegate(
     private val onFinished: () -> Unit
 ) : NSObject(), AVAudioPlayerDelegateProtocol {

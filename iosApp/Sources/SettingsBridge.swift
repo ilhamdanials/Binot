@@ -40,7 +40,9 @@ final class SettingsBridge: ObservableObject {
             aiProvider = Int(truncating: try await IosAppBridge.shared.readAiProvider())
             aiLanguage = try await IosAppBridge.shared.readAiLanguage()
             blurEnabled = try await IosAppBridge.shared.readBlurEnabled().boolValue
-            colorStyle = Int(truncating: try await IosAppBridge.shared.readColorStyle())
+            let rawStyle = Int(truncating: try await IosAppBridge.shared.readColorStyle())
+            // iOS exposes two themes: Duotone (7) and Material (0).
+            colorStyle = rawStyle == 7 ? 7 : 0
             themeMode = Int(truncating: try await IosAppBridge.shared.readThemeMode())
             userName = try await IosAppBridge.shared.readUserName()
             appLanguage = try await IosAppBridge.shared.readAppLanguage()
@@ -48,6 +50,20 @@ final class SettingsBridge: ObservableObject {
             // Keep defaults; settings remain usable for the session.
         }
         isLoaded = true
+    }
+
+    /// Immediate theme change: updates Compose via the shared event flow and
+    /// persists to DataStore for the next launch.
+    func setThemeMode(_ mode: Int) {
+        themeMode = mode
+        IosAppBridge.shared.setThemeModeEvent(mode: Int32(mode))
+        Task { try? await IosAppBridge.shared.saveThemeMode(mode: Int32(mode)) }
+    }
+
+    func setColorStyle(_ style: Int) {
+        colorStyle = style == 7 ? 7 : 0
+        IosAppBridge.shared.setColorStyleEvent(style: Int32(colorStyle))
+        Task { try? await IosAppBridge.shared.saveColorStyle(style: Int32(colorStyle)) }
     }
 
     func saveGeminiKey(_ key: String) async {

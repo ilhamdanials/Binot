@@ -28,6 +28,17 @@ object IosAppBridge {
     private val settings: SettingsRepository get() = container.settingsRepository
 
     internal val openNoteRequest = MutableStateFlow<Int?>(null)
+    internal val themeModeEvent = MutableStateFlow<Int?>(null)
+    internal val colorStyleEvent = MutableStateFlow<Int?>(null)
+
+    /** Immediate (non-suspending) theme updates for SwiftUI → Compose reactivity. */
+    fun setThemeModeEvent(mode: Int) {
+        themeModeEvent.value = mode
+    }
+
+    fun setColorStyleEvent(style: Int) {
+        colorStyleEvent.value = style
+    }
 
     suspend fun readGeminiKey(): String = settings.geminiApiKeyFlow.first()
     suspend fun readGroqKey(): String = settings.groqApiKeyFlow.first()

@@ -37,14 +37,8 @@ struct SettingsView: View {
     ].map { StringOption(id: $0, name: $0 == "System" ? "Idioma del sistema" : $0) }
 
     private static let colorStyles: [IntOption] = [
-        IntOption(id: 0, name: "Tonal Spot"),
-        IntOption(id: 1, name: "Vibrant"),
-        IntOption(id: 2, name: "Expressive"),
-        IntOption(id: 3, name: "Fruit Salad"),
-        IntOption(id: 4, name: "Neutral"),
-        IntOption(id: 5, name: "Fidelity"),
-        IntOption(id: 6, name: "Monochrome"),
-        IntOption(id: 7, name: "Duo Mode")
+        IntOption(id: 7, name: "Duotone (Duo Mode)"),
+        IntOption(id: 0, name: "Material")
     ]
 
     private static let themeModes: [IntOption] = [
@@ -91,14 +85,6 @@ struct SettingsView: View {
         .onChange(of: bridge.blurEnabled) { value in
             guard bridge.isLoaded else { return }
             Task { await bridge.saveBlurEnabled(value) }
-        }
-        .onChange(of: bridge.colorStyle) { value in
-            guard bridge.isLoaded else { return }
-            Task { await bridge.saveColorStyle(value) }
-        }
-        .onChange(of: bridge.themeMode) { value in
-            guard bridge.isLoaded else { return }
-            Task { await bridge.saveThemeMode(value) }
         }
         .onChange(of: bridge.userName) { value in
             guard bridge.isLoaded else { return }
@@ -170,12 +156,18 @@ struct SettingsView: View {
 
     private var appearanceSection: some View {
         Section("Apariencia") {
-            Picker("Tema", selection: $bridge.themeMode) {
+            Picker("Tema", selection: Binding(
+                get: { bridge.themeMode },
+                set: { bridge.setThemeMode($0) }
+            )) {
                 ForEach(Self.themeModes) { item in
                     Text(item.name).tag(item.id)
                 }
             }
-            Picker("Estilo de color", selection: $bridge.colorStyle) {
+            Picker("Estilo de color", selection: Binding(
+                get: { bridge.colorStyle },
+                set: { bridge.setColorStyle($0) }
+            )) {
                 ForEach(Self.colorStyles) { item in
                     Text(item.name).tag(item.id)
                 }

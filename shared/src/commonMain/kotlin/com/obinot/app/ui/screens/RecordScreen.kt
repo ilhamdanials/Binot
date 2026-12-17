@@ -2,21 +2,12 @@
 
 package com.obinot.app.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.content.res.Configuration
-import android.net.Uri
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,10 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draganddrop.DragAndDropEvent
-import androidx.compose.ui.draganddrop.DragAndDropTarget
-import androidx.compose.ui.draganddrop.mimeTypes
-import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -57,10 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -69,9 +53,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import com.obinot.core.R
-import com.obinot.app.ui.components.AudioFilePickerSheet
+import com.obinot.app.data.formatMillis
+import com.obinot.app.data.platformCurrentDateParts
+import com.obinot.app.data.platformDefaultLanguage
+import com.obinot.app.data.platformNowMillis
+import com.obinot.app.platform.PlatformAudioFilePickerSheetHost
+import com.obinot.app.platform.PlatformUri
+import com.obinot.app.platform.platformIsEmulator
+import com.obinot.app.platform.rememberDocumentPicker
+import com.obinot.app.platform.rememberFileDropImporter
+import com.obinot.app.platform.rememberIsLandscape
+import com.obinot.app.platform.rememberMicrophonePermission
+import com.obinot.app.resources.Res
 import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.ui.components.ProfileAvatar
@@ -82,7 +75,7 @@ import com.obinot.app.ui.components.AudioWaveform
 import com.obinot.app.ui.theme.LocalIsDuoMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Calendar
+import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -95,17 +88,15 @@ fun RecordScreen(
     animatedVisibilityScope: AnimatedVisibilityScope,
     sharedTransitionScope: SharedTransitionScope,
     onNoteClick: (Int) -> Unit,
-    onImportFile: suspend (Uri) -> Int? = { null },
+    onImportFile: suspend (PlatformUri) -> Int? = { null },
     useNativePicker: Boolean = false,
     profileAvatarPath: String? = null,
-    onPickProfileAvatar: (Uri) -> Unit = {},
+    onPickProfileAvatar: (PlatformUri) -> Unit = {},
     onClearProfileAvatar: () -> Unit = {},
     onSaveProfileName: (String) -> Unit = {}
 ) {
-    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = rememberIsLandscape()
 
     val isAppInLightMode = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val isDuoMode = LocalIsDuoMode.current
@@ -157,40 +148,27 @@ fun RecordScreen(
     var isImporting by remember { mutableStateOf(false) }
     var isDragHovering by remember { mutableStateOf(false) }
 
-    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) onPickProfileAvatar(uri)
-    }
+    val avatarPicker = rememberDocumentPicker(arrayOf("image/*"))
 
-    var hasPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.RECORD_AUDIO
-            ) == PackageManager.PERMISSION_GRANTED
-        )
-    }
+    val microphonePermission = rememberMicrophonePermission()
+    val hasPermission = microphonePermission.hasPermission
+    val requestPermission = microphonePermission.request
 
-    val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasPermission = granted
-    }
-
-    val calendar = remember { Calendar.getInstance() }
-    val hour = calendar.get(Calendar.HOUR_OF_DAY)
-    val month = calendar.get(Calendar.MONTH)
-    val day = calendar.get(Calendar.DAY_OF_MONTH)
-    val year = calendar.get(Calendar.YEAR)
+    val dateParts = remember { platformCurrentDateParts() }
+    val hour = remember { formatMillis(platformNowMillis(), "H").toIntOrNull() ?: 0 }
+    val month = dateParts.month - 1
+    val day = dateParts.day
+    val year = dateParts.year
 
     // Saludos nativos por idioma → mes → franja horaria, más días especiales
     // (GTA VI, fiestas). Ver Greetings.kt. El nombre se coloca donde cada
     // idioma lo prefiere mediante el hueco "{n}".
-    val appLanguage = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language ?: "en"
+    val appLanguage = remember { platformDefaultLanguage() }
     val greetingTemplate = remember(appLanguage, hour, month, day, year) {
         com.obinot.app.ui.components.Greetings.pick(appLanguage, year, month, day, hour)
     }
 
-    val guestFallback = stringResource(R.string.record_guest)
+    val guestFallback = stringResource(Res.string.record_guest)
     val greetingText = buildAnnotatedString {
         val nameText = if (userName.isNotBlank()) userName else guestFallback
         val parts = greetingTemplate.split(com.obinot.app.ui.components.Greetings.NAME)
@@ -209,9 +187,12 @@ fun RecordScreen(
     val topInsets = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
     val safeTopMargin = if (topInsets < 24.dp) 24.dp else topInsets
 
-    val listeningText = stringResource(R.string.record_listening)
-    val recordingForAiText = stringResource(R.string.record_recording_for_ai)
-    val waitingVoiceText = stringResource(R.string.record_waiting_voice)
+    val listeningText = stringResource(Res.string.record_listening)
+    val recordingForAiText = stringResource(Res.string.record_recording_for_ai)
+    val waitingVoiceText = stringResource(Res.string.record_waiting_voice)
+    val noteSavedMsg = stringResource(Res.string.record_note_saved)
+    val noTextMsg = stringResource(Res.string.record_no_text_to_save)
+    val importFailedAudioMsg = stringResource(Res.string.record_import_failed_audio)
     val displayLiveText = when {
         recognizedText.isNotEmpty() -> recognizedText
         recordMode == 1 && liveTranscriptEnabled -> listeningText
@@ -221,78 +202,19 @@ fun RecordScreen(
 
     val scrollState = rememberScrollState()
 
-    val dragDropTarget = remember(context, coroutineScope, snackbarHostState, onImportFile) {
-        object : DragAndDropTarget {
-            override fun onStarted(event: DragAndDropEvent) {
-                isDragHovering = true
-            }
-            override fun onEnded(event: DragAndDropEvent) {
-                isDragHovering = false
-            }
-            override fun onDrop(event: DragAndDropEvent): Boolean {
-                isDragHovering = false
-                val activity = context as? android.app.Activity
-                val androidEvent = event.toAndroidDragEvent()
-                val permission = activity?.requestDragAndDropPermissions(androidEvent)
-
-                val clipData = androidEvent.clipData
-                if (clipData != null && clipData.itemCount > 0) {
-                    var firstImportedId: Int? = null
-                    var successCount = 0
-                    var failCount = 0
-                    coroutineScope.launch {
-                        isImporting = true
-                        for (i in 0 until clipData.itemCount) {
-                            val uri = clipData.getItemAt(i).uri
-                            if (uri != null) {
-                                val newId = onImportFile(uri)
-                                if (newId != null) {
-                                    successCount++
-                                    if (firstImportedId == null) firstImportedId = newId
-                                } else {
-                                    failCount++
-                                }
-                            }
-                        }
-                        isImporting = false
-                        permission?.release()
-
-                        val msg = when {
-                            failCount == 0 && successCount > 1 -> context.getString(R.string.record_imported_multiple, successCount)
-                            failCount == 0 -> context.getString(R.string.record_imported_success)
-                            successCount == 0 -> context.getString(R.string.record_imported_none)
-                            else -> context.getString(R.string.record_imported_partial, successCount, failCount)
-                        }
-                        snackbarHostState.showSnackbar(msg)
-                        if (firstImportedId != null && clipData.itemCount == 1) {
-                            onNoteClick(firstImportedId)
-                        }
-                    }
-                    return true
-                }
-                permission?.release()
-                return false
-            }
-        }
-    }
+    val dropModifier = rememberFileDropImporter(
+        snackbarHostState = snackbarHostState,
+        onHoverChange = { isDragHovering = it },
+        onImportFile = onImportFile,
+        onFirstImported = onNoteClick
+    )
 
     with(animatedVisibilityScope) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                .dragAndDropTarget(
-                    shouldStartDragAndDrop = { event ->
-                        event.mimeTypes().isEmpty() ||
-                        event.mimeTypes().any { mimeType ->
-                            mimeType.startsWith("audio/") ||
-                            mimeType == "application/zip" ||
-                            mimeType == "application/octet-stream" ||
-                            mimeType.startsWith("application/")
-                        }
-                    },
-                    target = dragDropTarget
-                )
+                .then(dropModifier)
         ) {
             M3ExpressiveBackground()
 
@@ -352,10 +274,9 @@ fun RecordScreen(
                             hasPermission = hasPermission,
                             recordMode = recordMode,
                             aiProvider = aiProvider,
-                            onRequestPermission = { launcher.launch(Manifest.permission.RECORD_AUDIO) },
+                            onRequestPermission = requestPermission,
                             onToggleRecording = {
-                                val isEmulator = Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("Emulator")
-                                viewModel.toggleRecording(isEmulator, recordMode)
+                                viewModel.toggleRecording(platformIsEmulator(), recordMode)
                             },
                             onPauseRecording = { viewModel.pauseRecording() },
                             onResumeRecording = { viewModel.resumeRecording() },
@@ -363,10 +284,8 @@ fun RecordScreen(
                                 viewModel.stopRecordingInstant()
                                 coroutineScope.launch {
                                     val saved = viewModel.saveNote(recordMode, aiProvider)
-                                    val savedMsg = context.getString(R.string.record_note_saved)
-                                    val noTextMsg = context.getString(R.string.record_no_text_to_save)
                                     snackbarHostState.showSnackbar(
-                                        message = if (saved) savedMsg else noTextMsg,
+                                        message = if (saved) noteSavedMsg else noTextMsg,
                                         duration = SnackbarDuration.Short
                                     )
                                 }
@@ -395,7 +314,7 @@ fun RecordScreen(
                                 contentPadding = PaddingValues(vertical = 4.dp)
                             ) {
                                 items(visibleNotes, key = { it.id }) { note ->
-                                    val displayTitle = if (note.title.isBlank()) stringResource(R.string.trash_empty_note) else note.title
+                                    val displayTitle = if (note.title.isBlank()) stringResource(Res.string.trash_empty_note) else note.title
                                     val previewText = remember(note.summary, note.rawText) {
                                         notePreviewText(note.summary, note.rawText)
                                     }
@@ -471,7 +390,7 @@ fun RecordScreen(
                         } else {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = stringResource(R.string.history_empty_title),
+                                    text = stringResource(Res.string.history_empty_title),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                                     textAlign = TextAlign.Center,
@@ -603,7 +522,7 @@ fun RecordScreen(
                                         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 4.dp)
                                     ) {
                                         items(visibleNotes, key = { it.id }) { note ->
-                                            val displayTitle = if (note.title.isBlank()) stringResource(R.string.trash_empty_note) else note.title
+                                            val displayTitle = if (note.title.isBlank()) stringResource(Res.string.trash_empty_note) else note.title
                                             val randomPadding = remember(note.id) { (note.id * 23 % 40).dp }
 
                                             val noteInteraction = remember { MutableInteractionSource() }
@@ -746,7 +665,7 @@ fun RecordScreen(
                                 AnimatedVisibility(visible = isExpanded) {
                                     Column {
                                         Text(
-                                            text = stringResource(R.string.record_live_transcription),
+                                            text = stringResource(Res.string.record_live_transcription),
                                             style = MaterialTheme.typography.titleMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.Bold
@@ -782,10 +701,9 @@ fun RecordScreen(
                         hasPermission = hasPermission,
                         recordMode = recordMode,
                         aiProvider = aiProvider,
-                        onRequestPermission = { launcher.launch(Manifest.permission.RECORD_AUDIO) },
+                        onRequestPermission = requestPermission,
                         onToggleRecording = {
-                            val isEmulator = Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("Emulator")
-                            viewModel.toggleRecording(isEmulator, recordMode)
+                            viewModel.toggleRecording(platformIsEmulator(), recordMode)
                         },
                         onPauseRecording = { viewModel.pauseRecording() },
                         onResumeRecording = { viewModel.resumeRecording() },
@@ -793,10 +711,8 @@ fun RecordScreen(
                             viewModel.stopRecordingInstant()
                             coroutineScope.launch {
                                 val saved = viewModel.saveNote(recordMode, aiProvider)
-                                val savedMsg = context.getString(R.string.record_note_saved)
-                                val noTextMsg = context.getString(R.string.record_no_text_to_save)
                                 snackbarHostState.showSnackbar(
-                                    message = if (saved) savedMsg else noTextMsg,
+                                    message = if (saved) noteSavedMsg else noTextMsg,
                                     duration = SnackbarDuration.Short
                                 )
                             }
@@ -823,7 +739,7 @@ fun RecordScreen(
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            text = stringResource(R.string.record_importing),
+                            text = stringResource(Res.string.record_importing),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -854,13 +770,13 @@ fun RecordScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            stringResource(R.string.record_drop_to_import),
+                            stringResource(Res.string.record_drop_to_import),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            stringResource(R.string.record_drop_subtitle),
+                            stringResource(Res.string.record_drop_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
@@ -870,43 +786,31 @@ fun RecordScreen(
         }
     }
 
-    // SAF fallback
-    val safAudioLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            isImporting = true
-            coroutineScope.launch {
-                val newId = onImportFile(uri)
-                isImporting = false
-                if (newId != null) onNoteClick(newId)
-                else snackbarHostState.showSnackbar(context.getString(R.string.record_import_failed_audio))
-            }
+    val audioPicker = rememberDocumentPicker(arrayOf("audio/*"))
+
+    fun importFromPicker(uri: PlatformUri) {
+        isImporting = true
+        coroutineScope.launch {
+            val newId = onImportFile(uri)
+            isImporting = false
+            if (newId != null) onNoteClick(newId)
+            else snackbarHostState.showSnackbar(importFailedAudioMsg)
         }
     }
 
     LaunchedEffect(showAudioPicker) {
         if (showAudioPicker && !useNativePicker) {
             showAudioPicker = false
-            safAudioLauncher.launch(arrayOf("audio/*"))
+            audioPicker.launch { uri -> if (uri != null) importFromPicker(uri) }
         }
     }
 
     if (showAudioPicker && useNativePicker) {
-        AudioFilePickerSheet(
+        PlatformAudioFilePickerSheetHost(
             onDismiss = { showAudioPicker = false },
             onFileSelected = { uri ->
                 showAudioPicker = false
-                isImporting = true
-                coroutineScope.launch {
-                    val newId = onImportFile(uri)
-                    isImporting = false
-                    if (newId != null) {
-                        onNoteClick(newId)
-                    } else {
-                        snackbarHostState.showSnackbar(context.getString(R.string.record_import_failed_audio))
-                    }
-                }
+                importFromPicker(uri)
             }
         )
     }
@@ -919,7 +823,7 @@ fun RecordScreen(
             },
             title = {
                 Text(
-                    text = stringResource(R.string.record_egg_question_title),
+                    text = stringResource(Res.string.record_egg_question_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -927,7 +831,7 @@ fun RecordScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = stringResource(R.string.record_egg_question_body),
+                        text = stringResource(Res.string.record_egg_question_body),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -935,7 +839,7 @@ fun RecordScreen(
                         value = easterEggAnswer,
                         onValueChange = { if (it.length <= 5) easterEggAnswer = it },
                         singleLine = true,
-                        placeholder = { Text(stringResource(R.string.record_egg_answer_hint)) },
+                        placeholder = { Text(stringResource(Res.string.record_egg_answer_hint)) },
                         shape = RoundedCornerShape(16.dp)
                     )
                 }
@@ -951,7 +855,7 @@ fun RecordScreen(
                     },
                     colors = ButtonDefaults.filledTonalButtonColors()
                 ) {
-                    Text(stringResource(R.string.record_egg_submit))
+                    Text(stringResource(Res.string.record_egg_submit))
                 }
             },
             dismissButton = {
@@ -959,7 +863,7 @@ fun RecordScreen(
                     showEasterEggDialog = false
                     easterEggAnswer = ""
                 }) {
-                    Text(stringResource(R.string.common_cancel))
+                    Text(stringResource(Res.string.common_cancel))
                 }
             }
         )
@@ -979,7 +883,7 @@ fun RecordScreen(
                 ) {
                     Text(text = "💖", style = MaterialTheme.typography.displayMedium)
                     Text(
-                        text = stringResource(R.string.record_egg_poem_title),
+                        text = stringResource(Res.string.record_egg_poem_title),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -991,7 +895,7 @@ fun RecordScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = stringResource(R.string.record_egg_poem),
+                            text = stringResource(Res.string.record_egg_poem),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             textAlign = TextAlign.Center,
@@ -999,7 +903,7 @@ fun RecordScreen(
                         )
                     }
                     Text(
-                        text = stringResource(R.string.record_egg_signature),
+                        text = stringResource(Res.string.record_egg_signature),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -1012,7 +916,7 @@ fun RecordScreen(
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(stringResource(R.string.record_egg_close))
+                    Text(stringResource(Res.string.record_egg_close))
                 }
             }
         )
@@ -1023,9 +927,9 @@ fun RecordScreen(
             userName = userName,
             profileAvatarPath = profileAvatarPath,
             onChoosePhoto = {
-                avatarPicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
+                avatarPicker.launch { uri ->
+                    if (uri != null) onPickProfileAvatar(uri)
+                }
             },
             onRemovePhoto = onClearProfileAvatar,
             onSaveName = onSaveProfileName,
@@ -1046,8 +950,7 @@ private fun notePreviewText(summary: String?, rawText: String): String {
 }
 
 private fun formatNoteTime(timestamp: Long): String =
-    java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault())
-        .format(java.util.Date(timestamp))
+    formatMillis(timestamp, "MMM d")
 
 @Composable
 private fun ProfileCustomizationDialog(
@@ -1063,7 +966,7 @@ private fun ProfileCustomizationDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                stringResource(R.string.profile_title),
+                stringResource(Res.string.profile_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -1080,18 +983,18 @@ private fun ProfileCustomizationDialog(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BouncyButton(onClick = onChoosePhoto) {
-                        Text(stringResource(R.string.profile_choose_photo))
+                        Text(stringResource(Res.string.profile_choose_photo))
                     }
                     if (!profileAvatarPath.isNullOrBlank()) {
                         BouncyOutlinedButton(onClick = onRemovePhoto) {
-                            Text(stringResource(R.string.profile_remove_photo))
+                            Text(stringResource(Res.string.profile_remove_photo))
                         }
                     }
                 }
                 OutlinedTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
-                    label = { Text(stringResource(R.string.settings_your_name)) },
+                    label = { Text(stringResource(Res.string.settings_your_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1102,12 +1005,12 @@ private fun ProfileCustomizationDialog(
                 if (nameInput.trim() != userName) onSaveName(nameInput.trim())
                 onDismiss()
             }) {
-                Text(stringResource(R.string.settings_save_name))
+                Text(stringResource(Res.string.settings_save_name))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_cancel))
+                Text(stringResource(Res.string.common_cancel))
             }
         }
     )
@@ -1329,10 +1232,10 @@ private fun RecordScreenActionButtons(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                val pauseCd = stringResource(R.string.record_pause_cd)
-                val resumeCd = stringResource(R.string.record_resume_cd)
-                val recordCd = stringResource(R.string.record_record_cd)
-                val recordLabel = stringResource(R.string.record_record_button)
+                val pauseCd = stringResource(Res.string.record_pause_cd)
+                val resumeCd = stringResource(Res.string.record_resume_cd)
+                val recordCd = stringResource(Res.string.record_record_cd)
+                val recordLabel = stringResource(Res.string.record_record_button)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = when {
@@ -1393,7 +1296,7 @@ private fun RecordScreenActionButtons(
                     } else {
                         Icon(
                             imageVector = Icons.Default.Stop,
-                            contentDescription = stringResource(R.string.record_stop_cd),
+                            contentDescription = stringResource(Res.string.record_stop_cd),
                             tint = MaterialTheme.colorScheme.onTertiary,
                             modifier = Modifier.size(32.dp)
                         )
@@ -1427,7 +1330,7 @@ private fun RecordScreenActionButtons(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Audiotrack,
-                        contentDescription = stringResource(R.string.record_import_audio_cd),
+                        contentDescription = stringResource(Res.string.record_import_audio_cd),
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(28.dp)
                     )
@@ -1518,7 +1421,7 @@ private fun M3ExpressiveBackground() {
     val infinite = rememberInfiniteTransition(label = "bg_drift")
     val phaseA by infinite.animateFloat(
         initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
+        targetValue = (2 * kotlin.math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
             animation = tween(14000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
@@ -1527,7 +1430,7 @@ private fun M3ExpressiveBackground() {
     )
     val phaseB by infinite.animateFloat(
         initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
+        targetValue = (2 * kotlin.math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
             animation = tween(18000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
@@ -1604,7 +1507,7 @@ private fun M3ExpressiveBackground() {
             drawRecordSparkles(
                 colors = sparkleColors,
                 count = 15,
-                timePhase = phaseA / (2 * Math.PI).toFloat()
+                timePhase = phaseA / (2 * kotlin.math.PI).toFloat()
             )
         }
     }
@@ -1634,7 +1537,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRecordSparkles(
 
         val x = ((bx + timePhase * drift) % 1f) * w
         val y = ((by + timePhase * drift * 0.6f) % 1f) * h
-        val twinkle = (kotlin.math.sin((timePhase * twinkleSpeed + phase) * 2f * Math.PI.toFloat()) + 1f) * 0.5f
+        val twinkle = (kotlin.math.sin((timePhase * twinkleSpeed + phase) * 2f * kotlin.math.PI.toFloat()) + 1f) * 0.5f
         val alpha = (0.08f + 0.24f * twinkle).coerceIn(0f, 0.32f)
         val dotColor = colors[i % colors.size]
 
