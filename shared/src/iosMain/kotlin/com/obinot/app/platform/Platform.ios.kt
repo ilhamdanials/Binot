@@ -7,8 +7,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 import okio.FileSystem
 import okio.Path.Companion.toPath
-import platform.AVFoundation.AVAudioPlayer
-import platform.AVFoundation.AVAudioPlayerDelegateProtocol
+import platform.AVFAudio.AVAudioPlayer
+import platform.AVFAudio.AVAudioPlayerDelegateProtocol
 import platform.AVFoundation.AVAssetExportPresetAppleM4A
 import platform.AVFoundation.AVAssetExportSession
 import platform.AVFoundation.AVAssetExportSessionStatusCompleted

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package com.obinot.app.ui
 
 import androidx.compose.animation.AnimatedContent

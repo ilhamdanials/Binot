@@ -21,15 +21,10 @@ import platform.Foundation.NSURL
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
-import platform.UIKit.UIDevice
 import platform.UIKit.UIDeviceOrientationDidChangeNotification
-import platform.UIKit.UIDeviceOrientationLandscapeLeft
-import platform.UIKit.UIDeviceOrientationLandscapeRight
-import platform.UIKit.UIDeviceOrientationPortrait
-import platform.UIKit.UIDeviceOrientationPortraitUpsideDown
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
-import platform.UIKit.UIScreen
+import platform.UIKit.popoverPresentationController
 import platform.UniformTypeIdentifiers.UTType
 import platform.UniformTypeIdentifiers.UTTypeAudio
 import platform.UniformTypeIdentifiers.UTTypeData
@@ -110,12 +105,8 @@ actual fun rememberAppVersionName(): String = remember {
 }
 
 private fun iosIsLandscape(): Boolean {
-    when (UIDevice.currentDevice.orientation) {
-        UIDeviceOrientationLandscapeLeft, UIDeviceOrientationLandscapeRight -> return true
-        UIDeviceOrientationPortrait, UIDeviceOrientationPortraitUpsideDown -> return false
-        else -> Unit
-    }
-    return UIScreen.mainScreen.bounds.useContents { size.width > size.height }
+    val view = iosTopViewController()?.view ?: return false
+    return view.bounds.useContents { size.width > size.height }
 }
 
 @Composable
