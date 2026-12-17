@@ -135,7 +135,7 @@ kotlin {
             implementation(libs.ktor.client.darwin)
             implementation(libs.androidx.sqlite.bundled)
         }
-        iosMain.kotlin.srcDir(
+        getByName("iosMain").kotlin.srcDir(
             if (iosDiagramsLibsPresent) "src/iosDiagrams/kotlin" else "src/iosDiagramsFallback/kotlin"
         )
         getByName("androidHostTest").dependencies {
