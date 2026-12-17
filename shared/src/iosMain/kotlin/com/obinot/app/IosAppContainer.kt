@@ -27,6 +27,9 @@ class IosAppContainer {
     }
 }
 
+/** Single app container shared by the SwiftUI bridge and the Compose entry point. */
+internal val sharedIosContainer: IosAppContainer by lazy { IosAppContainer() }
+
 internal fun createIosDatabase(): AppDatabase {
     val dbPath = "${NSHomeDirectory()}/Documents/binot_db"
     return Room.databaseBuilder<AppDatabase>(name = dbPath)

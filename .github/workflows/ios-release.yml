@@ -65,6 +65,13 @@ jobs:
         working-directory: rust/obinot-diagrams
         run: cargo test --locked
 
+      - name: Build Rust diagram static libraries (iOS)
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: rust/obinot-diagrams
+        run: |
+          cargo build --release --locked --target aarch64-apple-ios
+          cargo build --release --locked --target aarch64-apple-ios-sim
+
       - name: Set up JDK 21
         if: steps.signing.outputs.enabled == 'true'
         uses: actions/setup-java@v5

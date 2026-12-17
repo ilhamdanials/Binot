@@ -1,6 +1,5 @@
 package com.obinot.app.ui.screens
 
-import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -40,24 +39,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.obinot.core.R
 import com.obinot.app.data.NoteEntity
+import com.obinot.app.data.formatMillis
+import com.obinot.app.platform.rememberIsLandscape
+import com.obinot.app.resources.*
 import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyIconButton
 import com.obinot.app.ui.components.observeBouncyPress
 import com.obinot.app.viewmodel.HistoryViewModel
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.*
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -67,9 +65,7 @@ fun TrashScreen(
 ) {
     val trashedNotes by viewModel.trashedNotes.collectAsState()
     val haptics = LocalHapticFeedback.current
-    val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = rememberIsLandscape()
     var selectedNotes by remember { mutableStateOf(setOf<Int>()) }
     var selectionMode by remember { mutableStateOf(false) }
     var showEmptyTrashDialog by remember { mutableStateOf(false) }
@@ -78,17 +74,31 @@ fun TrashScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
+    val selectedCount = selectedNotes.size
+    val trashedCount = trashedNotes.size
+    val restoredMessage = pluralStringResource(Res.plurals.notes_restored, selectedCount, selectedCount)
+    val deletedSelectedMessage = pluralStringResource(
+        Res.plurals.notes_permanently_deleted,
+        selectedCount,
+        selectedCount
+    )
+    val deletedAllMessage = pluralStringResource(
+        Res.plurals.notes_permanently_deleted,
+        trashedCount,
+        trashedCount
+    )
+
     val topInsets = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
     val safeTopMargin = if (topInsets < 24.dp) 24.dp else topInsets
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         snackbarHost = {
-    SnackbarHost(
-        hostState = snackbarHostState,
-        modifier = Modifier.padding(bottom = com.obinot.app.ui.components.LocalBottomBarInset.current)
-    )
-},
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = com.obinot.app.ui.components.LocalBottomBarInset.current)
+            )
+        },
         topBar = {
             if (selectionMode) {
                 Surface(
@@ -99,7 +109,7 @@ fun TrashScreen(
                         windowInsets = WindowInsets(top = safeTopMargin),
                         title = {
                             Text(
-                                stringResource(R.string.trash_selected_count, selectedNotes.size),
+                                stringResource(Res.string.trash_selected_count, selectedNotes.size),
                                 fontWeight = FontWeight.Bold
                             )
                         },
@@ -108,7 +118,7 @@ fun TrashScreen(
                                 onClick = { selectionMode = false; selectedNotes = emptySet() },
                                 expandOnPress = 3.dp
                             ) {
-                                Icon(Icons.Default.Close, stringResource(R.string.common_cancel))
+                                Icon(Icons.Default.Close, stringResource(Res.string.common_cancel))
                             }
                         },
                         actions = {
@@ -121,17 +131,13 @@ fun TrashScreen(
                                     selectedNotes = emptySet()
                                     coroutineScope.launch {
                                         snackbarHostState.showSnackbar(
-                                            message = context.resources.getQuantityString(
-                                                R.plurals.notes_restored,
-                                                idsToRestore.size,
-                                                idsToRestore.size
-                                            ),
+                                            message = restoredMessage,
                                             duration = SnackbarDuration.Short
                                         )
                                     }
                                 },
                                 expandOnPress = 3.dp
-                            ) { Icon(Icons.Default.Restore, stringResource(R.string.common_restore)) }
+                            ) { Icon(Icons.Default.Restore, stringResource(Res.string.common_restore)) }
                             BouncyIconButton(
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -141,7 +147,7 @@ fun TrashScreen(
                             ) {
                                 Icon(
                                     Icons.Default.DeleteForever,
-                                    stringResource(R.string.trash_delete_forever_cd),
+                                    stringResource(Res.string.trash_delete_forever_cd),
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -154,7 +160,7 @@ fun TrashScreen(
                     windowInsets = WindowInsets(top = safeTopMargin),
                     title = {
                         Text(
-                            stringResource(R.string.trash_title),
+                            stringResource(Res.string.trash_title),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
@@ -165,7 +171,7 @@ fun TrashScreen(
                             onClick = onNavigateBack,
                             expandOnPress = 3.dp
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back))
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.common_back))
                         }
                     },
                     actions = {
@@ -176,7 +182,7 @@ fun TrashScreen(
                             ) {
                                 Icon(
                                     Icons.Default.DeleteSweep,
-                                    contentDescription = stringResource(R.string.trash_empty_button),
+                                    contentDescription = stringResource(Res.string.trash_empty_button),
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -255,21 +261,16 @@ fun TrashScreen(
     if (showEmptyTrashDialog) {
         AlertDialog(
             onDismissRequest = { showEmptyTrashDialog = false },
-            title = { Text(stringResource(R.string.trash_empty_dialog_title)) },
-            text = { Text(stringResource(R.string.trash_empty_dialog_body)) },
+            title = { Text(stringResource(Res.string.trash_empty_dialog_title)) },
+            text = { Text(stringResource(Res.string.trash_empty_dialog_body)) },
             confirmButton = {
                 BouncyButton(
                     onClick = {
-                        val count = trashedNotes.size
                         viewModel.emptyTrash()
                         showEmptyTrashDialog = false
                         coroutineScope.launch {
                             snackbarHostState.showSnackbar(
-                                message = context.resources.getQuantityString(
-                                    R.plurals.notes_permanently_deleted,
-                                    count,
-                                    count
-                                ),
+                                message = deletedAllMessage,
                                 duration = SnackbarDuration.Short
                             )
                         }
@@ -279,12 +280,12 @@ fun TrashScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text(stringResource(R.string.trash_empty_dialog_confirm))
+                    Text(stringResource(Res.string.trash_empty_dialog_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showEmptyTrashDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
+                    Text(stringResource(Res.string.common_cancel))
                 }
             }
         )
@@ -293,23 +294,18 @@ fun TrashScreen(
     if (showDeleteConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text(stringResource(R.string.trash_delete_dialog_title)) },
-            text = { Text(stringResource(R.string.trash_delete_dialog_body)) },
+            title = { Text(stringResource(Res.string.trash_delete_dialog_title)) },
+            text = { Text(stringResource(Res.string.trash_delete_dialog_body)) },
             confirmButton = {
                 BouncyButton(
                     onClick = {
-                        val count = selectedNotes.size
                         viewModel.deletePermanentlyMultiple(selectedNotes)
                         showDeleteConfirmDialog = false
                         selectionMode = false
                         selectedNotes = emptySet()
                         coroutineScope.launch {
                             snackbarHostState.showSnackbar(
-                                message = context.resources.getQuantityString(
-                                    R.plurals.notes_permanently_deleted,
-                                    count,
-                                    count
-                                ),
+                                message = deletedSelectedMessage,
                                 duration = SnackbarDuration.Short
                             )
                         }
@@ -319,12 +315,12 @@ fun TrashScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text(stringResource(R.string.common_delete))
+                    Text(stringResource(Res.string.common_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
+                    Text(stringResource(Res.string.common_cancel))
                 }
             }
         )
@@ -368,9 +364,9 @@ private fun TrashHero(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = if (count == 1) {
-                        stringResource(R.string.trash_hero_one)
+                        stringResource(Res.string.trash_hero_one)
                     } else {
-                        stringResource(R.string.trash_hero_many, count)
+                        stringResource(Res.string.trash_hero_many, count)
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onErrorContainer,
@@ -415,7 +411,7 @@ private fun TrashEmptyState(modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(24.dp))
             Text(
-                text = stringResource(R.string.trash_empty_title),
+                text = stringResource(Res.string.trash_empty_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold,
@@ -423,7 +419,7 @@ private fun TrashEmptyState(modifier: Modifier = Modifier) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = stringResource(R.string.trash_empty_subtitle),
+                text = stringResource(Res.string.trash_empty_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -446,8 +442,8 @@ fun TrashedNoteCard(
     onClick: () -> Unit
 ) {
     val minHeight = remember(note.id) { kotlin.random.Random(note.id).nextInt(140, 221).dp }
-    val formatter = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
-    val displayText = if (!note.summary.isNullOrEmpty()) note.summary else if (note.rawText.isNotBlank()) note.rawText else stringResource(R.string.trash_empty_note)
+    val formattedDate = remember(note.timestamp) { formatMillis(note.timestamp, "dd MMM, HH:mm") }
+    val displayText = if (!note.summary.isNullOrEmpty()) note.summary else if (note.rawText.isNotBlank()) note.rawText else stringResource(Res.string.trash_empty_note)
 
     val interactionSource = remember { MutableInteractionSource() }
     val cardScale = remember { Animatable(1f) }
@@ -494,14 +490,14 @@ fun TrashedNoteCard(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = formatter.format(Date(note.timestamp)),
+                    text = formattedDate,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = note.title.ifBlank { stringResource(R.string.trash_empty_note) },
+                text = note.title.ifBlank { stringResource(Res.string.trash_empty_note) },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,

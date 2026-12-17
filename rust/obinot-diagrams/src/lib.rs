@@ -3,8 +3,10 @@
 //! Pure Rust (via `mermaid-svg`) exposed through UniFFI so Android and iOS
 //! share the exact same renderer without a WebView or JavaScript runtime.
 
-use mermaid_svg::{Theme, render_with};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use mermaid_svg::{render_with, Theme};
+use std::ffi::{CStr, CString};
+use std::os::raw::c_char;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// Theme colors supplied by the app. Hex strings like `#RRGGBB`.
 #[derive(uniffi::Record, Clone, Debug)]
@@ -69,6 +71,87 @@ pub fn render_mermaid(code: String, theme: DiagramTheme) -> Result<String, Diagr
         Err(_) => Err(DiagramError::Internal {
             detail: "mermaid renderer panicked".to_string(),
         }),
+    }
+}
+
+/// C ABI mirror of [`DiagramTheme`] for Kotlin/Native cinterop (iOS).
+#[repr(C)]
+pub struct ObinotDiagramTheme {
+    pub background: *const c_char,
+    pub surface: *const c_char,
+    pub text: *const c_char,
+    pub muted_text: *const c_char,
+    pub border: *const c_char,
+    pub accent: *const c_char,
+    pub font_family: *const c_char,
+    pub font_size: f64,
+    pub dark: bool,
+}
+
+unsafe fn c_string_or(ptr: *const c_char, fallback: &str) -> String {
+    if ptr.is_null() {
+        return fallback.to_string();
+    }
+    match unsafe { CStr::from_ptr(ptr) }.to_str() {
+        Ok(value) if !value.is_empty() => value.to_string(),
+        _ => fallback.to_string(),
+    }
+}
+
+/// Renders a Mermaid diagram and returns a newly allocated UTF-8 SVG string,
+/// or NULL on error. Free the result with [`obinot_free_string`].
+#[no_mangle]
+pub extern "C" fn obinot_render_mermaid(
+    code: *const c_char,
+    theme: *const ObinotDiagramTheme,
+) -> *mut c_char {
+    let rendered = catch_unwind(AssertUnwindSafe(|| -> Option<String> {
+        if code.is_null() {
+            return None;
+        }
+        let code_str = unsafe { CStr::from_ptr(code) }.to_str().ok()?.to_string();
+        let defaults = DiagramTheme::default();
+        let theme_value = if theme.is_null() {
+            defaults
+        } else {
+            let raw = unsafe { &*theme };
+            DiagramTheme {
+                background: unsafe { c_string_or(raw.background, &defaults.background) },
+                surface: unsafe { c_string_or(raw.surface, &defaults.surface) },
+                text: unsafe { c_string_or(raw.text, &defaults.text) },
+                muted_text: unsafe { c_string_or(raw.muted_text, &defaults.muted_text) },
+                border: unsafe { c_string_or(raw.border, &defaults.border) },
+                accent: unsafe { c_string_or(raw.accent, &defaults.accent) },
+                font_family: unsafe { c_string_or(raw.font_family, &defaults.font_family) },
+                font_size: if raw.font_size.is_finite() && raw.font_size > 0.0 {
+                    raw.font_size
+                } else {
+                    defaults.font_size
+                },
+                dark: raw.dark,
+            }
+        };
+        render_mermaid(code_str, theme_value).ok()
+    }));
+
+    let svg = match rendered {
+        Ok(Some(svg)) => svg,
+        _ => return std::ptr::null_mut(),
+    };
+    match CString::new(svg) {
+        Ok(value) => value.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// Frees a string previously returned by [`obinot_render_mermaid`].
+#[no_mangle]
+pub extern "C" fn obinot_free_string(ptr: *mut c_char) {
+    if ptr.is_null() {
+        return;
+    }
+    unsafe {
+        let _ = CString::from_raw(ptr);
     }
 }
 
@@ -448,6 +531,20 @@ mod tests {
             "refX must be mirrored across the viewBox width"
         );
         assert!(svg.contains("transform=\"translate(10,0) scale(-1,1)\""));
+    }
+
+    #[test]
+    fn c_abi_renders_and_frees() {
+        let code = std::ffi::CString::new("graph TD\n    A --> B").unwrap();
+        let ptr = obinot_render_mermaid(code.as_ptr(), std::ptr::null());
+        assert!(!ptr.is_null(), "C ABI should return an SVG pointer");
+        let svg = unsafe { std::ffi::CStr::from_ptr(ptr) }
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(svg.trim_start().starts_with("<svg"));
+        obinot_free_string(ptr);
+        assert!(obinot_render_mermaid(std::ptr::null(), std::ptr::null()).is_null());
     }
 
     #[test]

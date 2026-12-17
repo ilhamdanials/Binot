@@ -31,7 +31,6 @@ jobs:
         # All live standard Apple Silicon macOS labels (macOS 14 was retired 2026-11-02).
         # Intel labels are intentionally excluded: Compose Multiplatform 1.13 has no
         # iosX64 artifacts and x64 hosts cannot run iosSimulatorArm64Test.
-        # `xcode-27` (macOS 27 preview) is excluded too: preview image, not needed here.
         # Legs run in parallel: whichever runner is available first starts building.
         os: [macos-latest, macos-15, macos-26]
     steps:
@@ -52,6 +51,12 @@ jobs:
       - name: Run Rust diagram tests
         working-directory: rust/obinot-diagrams
         run: cargo test --locked
+
+      - name: Build Rust diagram static libraries (iOS)
+        working-directory: rust/obinot-diagrams
+        run: |
+          cargo build --release --locked --target aarch64-apple-ios
+          cargo build --release --locked --target aarch64-apple-ios-sim
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5

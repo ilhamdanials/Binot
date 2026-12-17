@@ -10,6 +10,15 @@ plugins {
     alias(libs.plugins.skie)
 }
 
+// The Rust Mermaid renderer is linked through cinterop on iOS when the static
+// libraries for both Apple targets have been built (CI builds them before
+// Gradle). Without them a fallback implementation compiles instead, so the app
+// still builds on machines where Cargo never ran.
+val iosDiagramsLibsPresent = listOf(
+    "aarch64-apple-ios/release/libobinot_diagrams.a",
+    "aarch64-apple-ios-sim/release/libobinot_diagrams.a"
+).all { rootProject.file("rust/obinot-diagrams/target/$it").exists() }
+
 kotlin {
     android {
         namespace = "com.obinot.core"
@@ -51,6 +60,19 @@ kotlin {
                     "-framework", "CoreGraphics"
                 )
             )
+        }
+        if (iosDiagramsLibsPresent) {
+            val rustTarget = if (iosTarget.name.contains("Simulator")) {
+                "aarch64-apple-ios-sim"
+            } else {
+                "aarch64-apple-ios"
+            }
+            val libDir = rootProject.file("rust/obinot-diagrams/target/$rustTarget/release")
+            iosTarget.compilations.getByName("main").cinterops.create("obinotDiagrams") {
+                defFile(project.file("src/nativeInterop/cinterop/obinot_diagrams.def"))
+                includeDirs(project.file("src/nativeInterop/cinterop"))
+                extraOpts("-libraryPath", libDir.absolutePath)
+            }
         }
     }
 
@@ -113,6 +135,9 @@ kotlin {
             implementation(libs.ktor.client.darwin)
             implementation(libs.androidx.sqlite.bundled)
         }
+        iosMain.kotlin.srcDir(
+            if (iosDiagramsLibsPresent) "src/iosDiagrams/kotlin" else "src/iosDiagramsFallback/kotlin"
+        )
         getByName("androidHostTest").dependencies {
             implementation(libs.junit)
             implementation(libs.robolectric)

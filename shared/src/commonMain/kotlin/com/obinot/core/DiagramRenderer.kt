@@ -26,8 +26,9 @@ sealed interface DiagramResult {
 
 /**
  * Platform Mermaid -> SVG core.
- * Android: UniFFI/Gobley bindings over the Rust crate (`mermaid-svg`).
- * iOS: wired in 5c-4 through the Rust XCFramework + UniFFI Swift bindings.
+ * Android: UniFFI/JNA bindings over the Rust crate (`mermaid-svg`).
+ * iOS: C ABI in the same Rust crate linked through cinterop (with a fallback
+ * when the static libraries were not built).
  */
 internal expect suspend fun platformRenderMermaid(code: String, colors: DiagramColors): String
 

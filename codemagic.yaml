@@ -61,6 +61,22 @@ workflows:
       # (250 free macOS M2 min/month) while GitHub Actions is free for public
       # repos, and ios-dev.yml already runs `:shared:iosSimulatorArm64Test` and
       # the Rust tests. This workflow only produces the unsigned IPA.
+      - name: Build Rust diagram libraries (iOS)
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
+          fi
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          cd rust/obinot-diagrams
+          cargo build --release --locked --target aarch64-apple-ios
+          cargo build --release --locked --target aarch64-apple-ios-sim
+
       - name: Generate Xcode project
         script: |
           set -e
@@ -111,7 +127,9 @@ workflows:
       cache_paths:
         - ~/.gradle
         - ~/.konan
+        - ~/.cargo
         - ~/gradle-9.7.1
+        - rust/obinot-diagrams/target
     scripts:
       - name: Install tools (xcodegen + pinned Gradle 9.7.1)
         script: |
@@ -129,6 +147,22 @@ workflows:
             ln -sf "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle || true
           fi
           "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" --version | head -6
+
+      - name: Build Rust diagram libraries (iOS)
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
+          fi
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          cd rust/obinot-diagrams
+          cargo build --release --locked --target aarch64-apple-ios
+          cargo build --release --locked --target aarch64-apple-ios-sim
 
       - name: Generate Xcode project
         script: |

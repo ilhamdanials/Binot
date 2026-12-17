@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Native onboarding (5c-3): three pages, no shared-Kotlin dependency yet.
-/// The host passes `onFinish` and (optionally) `onOpenSettings`; strings are
-/// inline Spanish for now and will move to the shared string table in 5c-4.
+/// Native onboarding: three pages with inline Spanish copy. Persists completion
+/// through the host's `@AppStorage` flag and shares the app's visual language
+/// with the rest of the hybrid shell.
 struct OnboardingView: View {
     let onFinish: () -> Void
 
