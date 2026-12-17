@@ -14,9 +14,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -45,17 +42,60 @@ data class NoteImage(
     val height: Int
 )
 
+/**
+ * Plan de búsqueda derivado de una nota (todo local, sin red):
+ *
+ * @property exactTitle título limpio de la nota para intentar el lookup exacto
+ *   del artículo (`titles=...`). Es la señal más fuerte: una nota llamada
+ *   "Fotosíntesis" resuelve directamente el artículo Fotosíntesis.
+ * @property contentQuery frase inicial del resumen (contexto real de la nota),
+ *   usada como consulta de búsqueda de artículos cuando el título no resuelve.
+ *   Incluir el contexto evita ambigüedades como "reproducción" → chinches.
+ * @property keywordQuery frase de palabras clave extraídas localmente
+ *   (bigramas/trigramas incluidos) para la búsqueda de archivos de respaldo.
+ */
+internal data class SearchPlan(
+    val exactTitle: String?,
+    val contentQuery: String?,
+    val keywordQuery: String?
+) {
+    val isEmpty: Boolean get() = exactTitle == null && contentQuery == null && keywordQuery == null
+
+    fun cacheKey(): String = listOf(exactTitle, contentQuery, keywordQuery)
+        .joinToString("\u0001") { it ?: "" }
+
+    /** Términos para bonificar imágenes cuyo título/descripción los menciona. */
+    fun matchTerms(): List<String> =
+        (keywordQuery ?: contentQuery ?: exactTitle ?: "")
+            .lowercase()
+            .split(' ')
+            .filter { it.length >= 3 }
+            .distinct()
+}
+
 object NoteImagesRepository {
 
-    const val USER_AGENT = "Obinot/2.3 (Android; https://github.com/LexicoON/Obinot)"
+    const val USER_AGENT = "Obinot/3.2 (Android & iOS; https://github.com/LexicoON/Obinot)"
     private const val TAG = "NoteImagesRepository"
     private const val MAX_RESULTS = 8
     private const val MAX_KEYWORDS = 5
+    private const val MAX_KEYWORD_TOKENS = 6
+    private const val MAX_PHRASE_WORDS = 3
+    private const val MAX_ARTICLES = 2
+    private const val MAX_IMAGES_PER_ARTICLE = 24
+    /** Si el artículo principal ya dio al menos esto, no hace falta buscar más. */
+    private const val ENOUGH_IMAGES = 4
     private const val MAX_RESULTS_PER_KEYWORD = 10
     private const val MAX_CACHE_ENTRIES = 32
     private const val MIN_WIDTH = 320
     private const val MIN_HEIGHT = 200
     private const val SUMMARY_KEYWORD_CHARS = 1200
+    private const val MAX_CONTENT_QUERY_WORDS = 10
+    private const val MAX_CONTENT_QUERY_CHARS = 120
+    private const val MIN_CLAUSE_CHARS = 8
+    private const val MAX_TITLE_WORDS = 8
+    private const val HEADING_LIMIT = 16
+    private const val BOLD_LIMIT = 16
 
     private val client: HttpClient by lazy {
         HttpClient(platformHttpClientEngine()) {
@@ -94,7 +134,7 @@ object NoteImagesRepository {
     private val HTML_TAG_REGEX = Regex("<[^>]*>")
     private val NUMERIC_ENTITY_REGEX = Regex("&#(?:x([0-9a-fA-F]+)|([0-9]+));")
     private val MD_HEADING_PREFIX_REGEX = Regex("^#{1,6}\\s+")
-    private val MD_LIST_PREFIX_REGEX = Regex("^(?:[-*+]\\s+|\\d+\\.\\s+)")
+    private val MD_LIST_PREFIX_REGEX = Regex("^(?:[-*+·]\\s+|>\\s*|\\d+\\.\\s+)")
     private val MD_CODE_FENCE_REGEX = Regex("```[\\s\\S]*?```")
     private val MD_LINK_REGEX = Regex("\\[([^\\]]+)]\\([^)]*\\)")
     private val URL_REGEX = Regex("https?://\\S+|www\\.\\S+", RegexOption.IGNORE_CASE)
@@ -169,15 +209,15 @@ object NoteImagesRepository {
         "disambig", "padlock", "commons-", "wiki-letter", "sound-icon", "folder"
     )
 
-    /** true si hay al menos una palabra clave útil (título, labels o resumen). */
+    /** true si hay al menos una consulta útil (título, labels o resumen). */
     fun canSearch(title: String, labels: List<String>, summary: String): Boolean =
-        buildSearchQueries(title, labels, summary).isNotEmpty()
+        !buildSearchPlan(title, labels, summary).isEmpty
 
-    private fun noteKey(lang: String, keywords: List<String>): String =
-        "$lang|note|" + keywords.joinToString("|") { it.lowercase() }
+    private fun noteKey(lang: String, plan: SearchPlan): String =
+        "$lang|note|" + plan.cacheKey()
 
-    private fun keywordKey(lang: String, keyword: String): String =
-        "$lang|kw|${keyword.lowercase()}"
+    private fun keywordKey(lang: String, query: String): String =
+        "$lang|kw|${query.lowercase()}"
 
     /** Devuelve el resultado ya cacheado en memoria para esta nota, si existe. */
     fun cached(
@@ -186,10 +226,10 @@ object NoteImagesRepository {
         summary: String,
         language: String
     ): List<NoteImage>? {
-        val keywords = buildSearchQueries(title, labels, summary)
-        if (keywords.isEmpty()) return null
+        val plan = buildSearchPlan(title, labels, summary)
+        if (plan.isEmpty) return null
         for (lang in candidateLanguages(language)) {
-            cacheGet(noteKey(lang, keywords))?.let { return it }
+            cacheGet(noteKey(lang, plan))?.let { return it }
         }
         return null
     }
@@ -198,9 +238,24 @@ object NoteImagesRepository {
         listOf(mapToWikiLanguage(language), "en").distinct()
 
     /**
-     * Extrae hasta 5 palabras clave de la nota y busca imágenes para cada una
-     * en paralelo dentro de la Wikipedia del idioma. Luego combina y ordena los
-     * resultados dando más peso a las palabras principales (título/labels).
+     * Busca imágenes relacionadas con la nota.
+     *
+     * Estrategia (2-3 requests por idioma, contra 5-10 del motor anterior):
+     *
+     * 1. Resolver artículos de Wikipedia (namespace 0) en vez de buscar
+     *    directamente archivos por palabra suelta. Ese era el fallo de fondo:
+     *    `reproducción` en el namespace File devuelve reproducciones de arte o
+     *    de chinches, sin contexto.
+     *    - Primero se intenta el artículo con el título exacto de la nota
+     *      ("Fotosíntesis" → artículo Fotosíntesis).
+     *    - Si no existe (o da pocas imágenes), se busca con la frase inicial
+     *      del resumen, que aporta contexto ("Los hongos se reproducen
+     *      mediante esporas" → artículo Fungi).
+     * 2. Descargar las imágenes del/los artículos encontrados con sus
+     *    metadatos (url, autor, licencia, descripción) y filtrarlas.
+     * 3. Fallback: si no hubo imágenes, búsqueda clásica de archivos con las
+     *    palabras clave locales (ahora frases de varias palabras).
+     *
      * Nunca lanza: si no hay red o la API falla devuelve lista vacía y la UI
      * oculta el carrusel.
      */
@@ -210,53 +265,99 @@ object NoteImagesRepository {
         summary: String,
         language: String
     ): List<NoteImage> {
-        val keywords = buildSearchQueries(title, labels, summary)
-        if (keywords.isEmpty()) return emptyList()
+        val plan = buildSearchPlan(title, labels, summary)
+        if (plan.isEmpty) return emptyList()
 
         for (lang in candidateLanguages(language)) {
-            val noteCacheKey = noteKey(lang, keywords)
+            val noteCacheKey = noteKey(lang, plan)
             cacheGet(noteCacheKey)?.let { return it }
 
-            val perKeyword = coroutineScope {
-                keywords.mapIndexed { index, keyword ->
-                    async {
-                        val kwCacheKey = keywordKey(lang, keyword)
-                        cacheGet(kwCacheKey)?.let {
-                            return@async index to it
-                        }
-                        val result = searchOnce(lang, keyword)
-                        if (result.isNotEmpty()) cachePut(kwCacheKey, result)
-                        index to result
-                    }
-                }.awaitAll()
-            }
-
-            val merged = mergeKeywordResults(keywords, perKeyword)
-            if (merged.isNotEmpty()) {
-                cachePut(noteCacheKey, merged)
-                return merged
+            val images = searchLanguage(lang, plan)
+            if (images.isNotEmpty()) {
+                cachePut(noteCacheKey, images)
+                return images
             }
         }
         return emptyList()
     }
 
-    private fun mergeKeywordResults(
-        keywords: List<String>,
-        resultsByKeyword: List<Pair<Int, List<NoteImage>>>
+    private suspend fun searchLanguage(lang: String, plan: SearchPlan): List<NoteImage> {
+        val collected = mutableListOf<NoteImage>()
+        val triedArticles = mutableSetOf<String>()
+
+        // 1) Articulo con el titulo exacto de la nota.
+        plan.exactTitle?.let { wanted ->
+            val exact = lookupArticle(lang, wanted)
+            if (exact != null) {
+                triedArticles += exact
+                collected += collectArticleImages(lang, listOf(exact), plan)
+                if (collected.size >= ENOUGH_IMAGES) return collected.take(MAX_RESULTS)
+            }
+        }
+
+        // 2) Busqueda por contexto (primera clausula del resumen) en articulos.
+        //    Si no hay resultados se prueban consultas cada vez mas cortas.
+        val kw = plan.keywordQuery
+        val queries = listOfNotNull(
+            plan.contentQuery,
+            kw,
+            kw?.split(' ')?.take(3)?.joinToString(" ")
+        ).distinct()
+        for (query in queries) {
+            val titles = searchArticles(lang, query, MAX_ARTICLES).filterNot { it in triedArticles }
+            if (titles.isEmpty()) continue
+            triedArticles += titles
+            collected += collectArticleImages(lang, titles, plan)
+            if (collected.isNotEmpty()) return collected.distinctBy { it.id }.take(MAX_RESULTS)
+        }
+
+        // 3) Fallback: busqueda de archivos con las palabras clave locales,
+        //    acotadas a los 3 terminos mas importantes para no exigir demasiado.
+        val fallbackQuery = plan.keywordQuery?.split(' ')?.take(3)?.joinToString(" ")
+            ?: plan.contentQuery ?: plan.exactTitle
+        if (fallbackQuery != null) {
+            val kwKey = keywordKey(lang, "files|$fallbackQuery")
+            cacheGet(kwKey)?.let { return it }
+            val images = searchFiles(lang, fallbackQuery).take(MAX_RESULTS)
+            if (images.isNotEmpty()) cachePut(kwKey, images)
+            return images
+        }
+        return emptyList()
+    }
+
+    private suspend fun collectArticleImages(
+        lang: String,
+        articles: List<String>,
+        plan: SearchPlan
     ): List<NoteImage> {
-        // El primer término (título/label más importante) domina el ranking;
-        // los demás solo completan si la búsqueda principal devuelve pocas.
-        val weights = doubleArrayOf(20.0, 2.0, 1.2, 0.8, 0.5)
+        val byArticle = mutableListOf<Pair<Int, List<NoteImage>>>()
+        var count = 0
+        for ((index, article) in articles.withIndex()) {
+            val images = fetchArticleImages(lang, article)
+            if (images.isNotEmpty()) {
+                byArticle += index to images
+                count += images.size
+            }
+            if (count >= ENOUGH_IMAGES * 2) break
+        }
+        return mergeArticleResults(plan.matchTerms(), byArticle)
+    }
+
+    private fun mergeArticleResults(
+        terms: List<String>,
+        resultsByArticle: List<Pair<Int, List<NoteImage>>>
+    ): List<NoteImage> {
+        // El articulo principal (mejor match) domina; los siguientes completan.
+        val weights = doubleArrayOf(30.0, 12.0, 6.0)
         val scores = HashMap<String, Double>()
         val images = HashMap<String, NoteImage>()
 
-        for ((queryIndex, results) in resultsByKeyword) {
-            val weight = weights.getOrElse(queryIndex) { 1.0 }
-            val keyword = keywords.getOrNull(queryIndex)?.lowercase().orEmpty()
+        for ((articleIndex, results) in resultsByArticle) {
+            val weight = weights.getOrElse(articleIndex) { 4.0 }
             results.forEachIndexed { rank, image ->
                 var score = weight * (results.size - rank).coerceAtLeast(1)
                 val haystack = (image.id + " " + image.caption).lowercase()
-                if (keyword.isNotBlank() && haystack.contains(keyword)) {
+                if (terms.any { it.length >= 3 && haystack.contains(it) }) {
                     score *= 1.6
                 }
                 if (!images.containsKey(image.id)) images[image.id] = image
@@ -270,37 +371,110 @@ object NoteImagesRepository {
             .mapNotNull { images[it] }
     }
 
-    private suspend fun searchOnce(wikiLanguage: String, keyword: String): List<NoteImage> {
+    private suspend fun fetchJson(
+        wikiLanguage: String,
+        params: List<Pair<String, String>>,
+        what: String
+    ): String? {
         return try {
             val response = client.get("https://$wikiLanguage.wikipedia.org/w/api.php") {
                 header("User-Agent", USER_AGENT)
                 header("Accept", "application/json")
-                parameter("action", "query")
-                parameter("format", "json")
-                parameter("generator", "search")
-                parameter("gsrnamespace", "6")
-                parameter("gsrlimit", MAX_RESULTS_PER_KEYWORD.toString())
-                // Sin `filetype:bitmap`: filtramos MIME y tamaño en cliente para
-                // no perder resultados por restricciones del motor de búsqueda.
-                parameter("gsrsearch", keyword)
-                parameter("prop", "imageinfo")
-                parameter("iiprop", "url|extmetadata|mime|size")
-                parameter("iiurlwidth", "1280")
+                params.forEach { (key, value) -> parameter(key, value) }
             }
             if (!response.status.isSuccess()) {
-                providerLogWarn(TAG, "Wikipedia search HTTP ${response.status.value} (lang=$wikiLanguage, keyword=$keyword)")
-                return emptyList()
+                providerLogWarn(TAG, "Wikipedia $what HTTP ${response.status.value} (lang=$wikiLanguage)")
+                return null
             }
-            val body = response.bodyAsText()
-            val parsed = parseWikipediaResponse(body).take(MAX_RESULTS_PER_KEYWORD)
-            providerLogDebug(TAG, "Wikipedia search lang=$wikiLanguage keyword=\"$keyword\" -> ${parsed.size} images")
-            parsed
+            response.bodyAsText()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            providerLogWarn(TAG, "Wikipedia search failed lang=$wikiLanguage keyword=\"$keyword\": ${e.message}", e)
-            emptyList()
+            providerLogWarn(TAG, "Wikipedia $what failed (lang=$wikiLanguage): ${e.message}", e)
+            null
         }
+    }
+
+    private suspend fun lookupArticle(wikiLanguage: String, title: String): String? {
+        val body = fetchJson(
+            wikiLanguage,
+            listOf(
+                "action" to "query",
+                "format" to "json",
+                "titles" to title,
+                "redirects" to "1"
+            ),
+            "title lookup \"$title\""
+        ) ?: return null
+        val resolved = parseTitleLookup(body)
+        providerLogDebug(TAG, "Title lookup lang=$wikiLanguage \"$title\" -> ${resolved ?: "(missing)"}")
+        return resolved
+    }
+
+    private suspend fun searchArticles(
+        wikiLanguage: String,
+        query: String,
+        limit: Int
+    ): List<String> {
+        val body = fetchJson(
+            wikiLanguage,
+            listOf(
+                "action" to "query",
+                "format" to "json",
+                "list" to "search",
+                "srnamespace" to "0",
+                "srlimit" to limit.coerceIn(1, 10).toString(),
+                "srsearch" to query
+            ),
+            "article search \"$query\""
+        ) ?: return emptyList()
+        val titles = parseSearchTitles(body).take(limit)
+        providerLogDebug(TAG, "Article search lang=$wikiLanguage query=\"$query\" -> $titles")
+        return titles
+    }
+
+    private suspend fun fetchArticleImages(wikiLanguage: String, article: String): List<NoteImage> {
+        val body = fetchJson(
+            wikiLanguage,
+            listOf(
+                "action" to "query",
+                "format" to "json",
+                "titles" to article,
+                "generator" to "images",
+                "gimlimit" to MAX_IMAGES_PER_ARTICLE.toString(),
+                "prop" to "imageinfo",
+                "iiprop" to "url|extmetadata|mime|size",
+                "iiurlwidth" to "1280"
+            ),
+            "article images \"$article\""
+        ) ?: return emptyList()
+        val parsed = parseWikipediaResponse(body).take(MAX_IMAGES_PER_ARTICLE)
+        providerLogDebug(TAG, "Article images lang=$wikiLanguage article=\"$article\" -> ${parsed.size}")
+        return parsed
+    }
+
+    /** Fallback: búsqueda directa en el namespace File (Commons/Wikipedia). */
+    private suspend fun searchFiles(wikiLanguage: String, query: String): List<NoteImage> {
+        val body = fetchJson(
+            wikiLanguage,
+            listOf(
+                "action" to "query",
+                "format" to "json",
+                "generator" to "search",
+                "gsrnamespace" to "6",
+                "gsrlimit" to MAX_RESULTS_PER_KEYWORD.toString(),
+                // Sin `filetype:bitmap`: filtramos MIME y tamaño en cliente para
+                // no perder resultados por restricciones del motor de búsqueda.
+                "gsrsearch" to query,
+                "prop" to "imageinfo",
+                "iiprop" to "url|extmetadata|mime|size",
+                "iiurlwidth" to "1280"
+            ),
+            "file search \"$query\""
+        ) ?: return emptyList()
+        val parsed = parseWikipediaResponse(body).take(MAX_RESULTS_PER_KEYWORD)
+        providerLogDebug(TAG, "File search lang=$wikiLanguage query=\"$query\" -> ${parsed.size}")
+        return parsed
     }
 
     suspend fun download(url: String): ByteArray? {
@@ -323,8 +497,50 @@ object NoteImagesRepository {
     private fun JsonElement?.asIntOrNull(): Int? =
         (this as? JsonPrimitive)?.intOrNull
 
+    private fun parseJsonObjectOrNull(raw: String): JsonObject? =
+        try {
+            json.parseToJsonElement(raw) as? JsonObject
+        } catch (_: Exception) {
+            null
+        }
+
+    /**
+     * Título canónico del artículo si la página existe (y tras seguir redirects);
+     * `null` si no existe o si la respuesta no es válida.
+     */
+    internal fun parseTitleLookup(rawJson: String): String? {
+        val root = parseJsonObjectOrNull(rawJson) ?: return null
+        val query = root["query"] as? JsonObject ?: return null
+        val pages = query["pages"] as? JsonObject ?: return null
+        for (pageElement in pages.values) {
+            val page = pageElement as? JsonObject ?: continue
+            if (page.containsKey("missing") || page.containsKey("invalid")) continue
+            val pageId = page["pageid"].asIntOrNull() ?: continue
+            if (pageId <= 0) continue
+            val title = page["title"].asString()
+            if (title.isNotBlank()) return title
+        }
+        return null
+    }
+
+    /** Títulos de los artículos devueltos por `list=search`, en orden de relevancia. */
+    internal fun parseSearchTitles(rawJson: String): List<String> {
+        val root = parseJsonObjectOrNull(rawJson) ?: return emptyList()
+        val search = (root["query"] as? JsonObject)?.get("search") as? JsonArray ?: return emptyList()
+        return search
+            .mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                val title = obj["title"].asString()
+                if (title.isBlank()) return@mapNotNull null
+                (obj["index"].asIntOrNull() ?: Int.MAX_VALUE) to title
+            }
+            .sortedBy { it.first }
+            .map { it.second }
+            .distinct()
+    }
+
     internal fun parseWikipediaResponse(rawJson: String): List<NoteImage> {
-        val root = json.parseToJsonElement(rawJson) as? JsonObject ?: return emptyList()
+        val root = parseJsonObjectOrNull(rawJson) ?: return emptyList()
         val pages = (root["query"] as? JsonObject)?.get("pages") as? JsonObject
             ?: return emptyList()
 
@@ -385,115 +601,215 @@ object NoteImagesRepository {
         return text.replace(WHITESPACE_REGEX, " ").trim()
     }
 
+    private fun hasLexicalSubstance(text: String): Boolean =
+        text.count { it.isLetterOrDigit() } >= 3 && text.any { it.isLetter() }
+
+    /** Corta la línea en la primera cláusula (coma, punto, dos puntos, paréntesis…). */
+    private fun firstClause(line: String): String {
+        val stripped = line
+            .replace(MD_LINK_REGEX) { match -> match.groupValues[1] }
+            .replace(MD_LIST_PREFIX_REGEX, "")
+            .replace(URL_REGEX, " ")
+        val cut = stripped.indexOfFirst { ch ->
+            ch == ',' || ch == ';' || ch == '.' || ch == ':' || ch == '!' || ch == '?' ||
+                ch == '—' || ch == '–' || ch == '('
+        }
+        return if (cut > 0) stripped.substring(0, cut) else stripped
+    }
+
     /**
-     * Algoritmo ligero de extracción de palabras clave (sin IA ni red):
-     * pondera título > labels > encabezados/negritas del resumen > cuerpo, y
-     * descarta stopwords y términos de estructura. Devuelve hasta 5 términos
-     * en orden de importancia para usarlos como consultas de imágenes.
+     * Plan de búsqueda de una nota. Ver [SearchPlan].
      */
-    internal fun extractKeywords(
+    internal fun buildSearchPlan(
+        title: String,
+        labels: List<String>,
+        summary: String = ""
+    ): SearchPlan {
+        val cleanTitle = cleanKeywordText(title)
+            .let { if (it.count { c -> c.isLetter() } >= 2) it else "" }
+            .split(' ')
+            .filter { it.isNotBlank() }
+            .take(MAX_TITLE_WORDS)
+            .joinToString(" ")
+        val exactTitle = cleanTitle.takeIf { hasLexicalSubstance(it) }
+        val contentQuery = buildContentQuery(summary)
+        val keywordQuery = buildKeywordQuery(title, labels, summary)
+        return SearchPlan(
+            exactTitle = exactTitle,
+            contentQuery = contentQuery ?: keywordQuery,
+            keywordQuery = keywordQuery
+        )
+    }
+
+    /**
+     * Extracción local de frases clave (estilo RAKE/YAKE simplificado, sin IA
+     * ni modelos): parte el texto en frases candidatas de 1 a 3 palabras usando
+     * las stopwords como separadores, pondera su origen (título > labels >
+     * encabezados/negritas > cuerpo) y penaliza palabras genéricas que aparecen
+     * en muchos contextos distintos. Devuelve hasta 5 frases.
+     */
+    internal fun extractKeyphrases(
         title: String,
         labels: List<String>,
         summary: String = ""
     ): List<String> {
-        val scores = LinkedHashMap<String, Double>()
-        val firstSeen = HashMap<String, Int>()
+        val phraseScore = LinkedHashMap<String, Double>()
         val originals = HashMap<String, String>()
+        val firstSeen = HashMap<String, Int>()
+        val phraseWords = HashMap<String, List<String>>()
+        val wordPhrases = HashMap<String, MutableSet<String>>()
+        val boostablePhrase = HashMap<String, Boolean>()
         var order = 0
 
-        fun addText(rawText: String, weight: Double, maxOccurrences: Int = Int.MAX_VALUE) {
-            if (rawText.isBlank()) return
-            val cleaned = cleanKeywordText(rawText)
-            val occurrences = HashMap<String, Int>()
-            for (match in WORD_REGEX.findAll(cleaned)) {
-                val raw = match.value
-                val key = raw.lowercase()
-                if (key in KEYWORD_STOP_WORDS) continue
-                val isAcronym = raw.length in 2..5 && raw.all { it.isUpperCase() || it.isDigit() }
-                if (key.length < 3 && !isAcronym) continue
-                val count = (occurrences[key] ?: 0) + 1
-                if (count > maxOccurrences) continue
-                occurrences[key] = count
-                if (!originals.containsKey(key)) originals[key] = raw
-                if (!scores.containsKey(key)) firstSeen[key] = order++
-                scores[key] = (scores[key] ?: 0.0) + weight
-            }
+        fun isContentWord(word: String): Boolean {
+            val key = word.lowercase()
+            if (key in KEYWORD_STOP_WORDS) return false
+            val isAcronym = word.length in 2..5 && word.all { it.isUpperCase() || it.isDigit() }
+            return key.length >= 3 || isAcronym
         }
 
-        addText(title, 5.0)
-        labels.forEach { addText(it, 4.0) }
+        fun addPhrase(
+            words: List<String>,
+            weight: Double,
+            perZoneOccurrences: MutableMap<String, Int>,
+            maxOccurrences: Int,
+            boostable: Boolean
+        ) {
+            if (words.isEmpty()) return
+            val key = words.joinToString(" ").lowercase()
+            val count = (perZoneOccurrences[key] ?: 0) + 1
+            if (count > maxOccurrences) return
+            perZoneOccurrences[key] = count
+            if (!originals.containsKey(key)) {
+                originals[key] = words.joinToString(" ")
+                firstSeen[key] = order++
+                phraseWords[key] = words.map { it.lowercase() }
+                boostablePhrase[key] = boostable
+                words.forEach { word ->
+                    wordPhrases.getOrPut(word.lowercase()) { mutableSetOf() }.add(key)
+                }
+            }
+            phraseScore[key] = (phraseScore[key] ?: 0.0) + weight
+        }
+
+        fun addText(
+            rawText: String,
+            weight: Double,
+            maxOccurrences: Int = Int.MAX_VALUE,
+            boostable: Boolean = true
+        ) {
+            if (rawText.isBlank()) return
+            val cleaned = cleanKeywordText(rawText)
+            val perZoneOccurrences = HashMap<String, Int>()
+            var current = mutableListOf<String>()
+            fun flush() {
+                if (current.isNotEmpty()) {
+                    addPhrase(current, weight, perZoneOccurrences, maxOccurrences, boostable)
+                    current = mutableListOf()
+                }
+            }
+            for (match in WORD_REGEX.findAll(cleaned)) {
+                val word = match.value
+                if (!isContentWord(word)) {
+                    flush()
+                    continue
+                }
+                current += word
+                if (current.size >= MAX_PHRASE_WORDS) flush()
+            }
+            flush()
+        }
+
+        // Título y labels: cada palabra vale igual; no se premia longitud para
+        // que una frase larga de relleno no desplace al término principal.
+        addText(title, 6.0, boostable = false)
+        labels.forEach { addText(it, 5.0, boostable = false) }
 
         val summaryClean = summary.replace(BINOT_META_REGEX, " ")
         summaryClean.lineSequence()
             .map { it.trim() }
             .filter { it.startsWith("#") }
-            .take(16)
-            .forEach { addText(it, 2.5, maxOccurrences = 2) }
-        BOLD_REGEX.findAll(summaryClean).take(16).forEach { match ->
+            .take(HEADING_LIMIT)
+            .forEach { addText(it.replace(MD_HEADING_PREFIX_REGEX, ""), 3.5, maxOccurrences = 2) }
+        BOLD_REGEX.findAll(summaryClean).take(BOLD_LIMIT).forEach { match ->
             val bold = match.groups[1]?.value ?: match.groups[2]?.value ?: ""
-            addText(bold, 2.0)
+            addText(bold, 2.5)
         }
-        addText(summaryClean.take(SUMMARY_KEYWORD_CHARS), 0.4, maxOccurrences = 3)
+        addText(summaryClean.take(SUMMARY_KEYWORD_CHARS), 1.0, maxOccurrences = 3)
 
-        return scores.entries
+        return phraseScore.entries
+            .map { entry ->
+                val key = entry.key
+                val words = phraseWords[key].orEmpty()
+                val lengthBoost = if (boostablePhrase[key] == true) {
+                    1.0 + 0.18 * (words.size - 1).coerceAtLeast(0)
+                } else {
+                    1.0
+                }
+                val specificity = if (words.isEmpty()) 1.0 else words.sumOf { word ->
+                    val contexts = wordPhrases[word]?.size ?: 1
+                    1.0 / (1.0 + 0.25 * (contexts - 1).coerceAtLeast(0))
+                } / words.size
+                Triple(key, entry.value * lengthBoost * (0.75 + 0.5 * specificity), firstSeen[key] ?: Int.MAX_VALUE)
+            }
             .sortedWith(
-                compareByDescending<Map.Entry<String, Double>> { it.value }
-                    .thenBy { firstSeen[it.key] ?: Int.MAX_VALUE }
+                compareByDescending<Triple<String, Double, Int>> { it.second }
+                    .thenBy { it.third }
             )
             .take(MAX_KEYWORDS)
-            .map { originals[it.key] ?: it.key }
+            .map { originals[it.first] ?: it.first }
     }
 
     /**
-     * Consultas candidatas: hasta 5 palabras clave extraídas de la nota,
-     * deduplicadas y ordenadas por importancia.
+     * Consulta de palabras clave para el fallback de búsqueda de archivos:
+     * junta las frases clave más importantes en una sola consulta (máx. 6
+     * tokens), en vez de consultas de una sola palabra por separado.
      */
-    internal fun buildSearchQueries(
+    internal fun buildKeywordQuery(
         title: String,
         labels: List<String>,
         summary: String = ""
-    ): List<String> =
-        extractKeywords(title, labels, summary)
+    ): String? {
+        val tokens = extractKeyphrases(title, labels, summary)
+            .flatMap { phrase -> phrase.split(' ') }
+            .filter { it.isNotBlank() }
             .distinctBy { it.lowercase() }
-            .take(MAX_KEYWORDS)
-
-    internal fun buildSummaryQuery(summary: String): String? {
-        if (summary.isBlank()) return null
-        val clean = summary.replace(BINOT_META_REGEX, " ")
-        val line = clean.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .map {
-                it.replace(MD_HEADING_PREFIX_REGEX, "")
-                    .replace(MD_LIST_PREFIX_REGEX, "")
-                    .replace(NON_WORD_REGEX, " ")
-                    .replace(WHITESPACE_REGEX, " ")
-                    .trim()
-            }
-            .firstOrNull { candidate -> candidate.count { it.isLetterOrDigit() } >= 3 }
-            ?: return null
-        val words = line.split(" ").filter { it.isNotBlank() }.take(6).joinToString(" ")
-        return words.takeIf { it.isNotBlank() }
+            .take(MAX_KEYWORD_TOKENS)
+        return tokens.joinToString(" ").takeIf { it.isNotBlank() }
     }
 
-    internal fun buildWikipediaQuery(title: String, labels: List<String>): String? {
-        val cleanedTitle = title
-            .replace(BINOT_META_REGEX, " ")
-            .replace(NON_WORD_REGEX, " ")
-            .replace(WHITESPACE_REGEX, " ")
-            .trim()
-        val titleWords = cleanedTitle.split(" ")
-            .filter { it.isNotBlank() }
-            .take(6)
-            .joinToString(" ")
-        if (titleWords.count { it.isLetterOrDigit() } >= 3) return titleWords
-
-        val labelQuery = labels.asSequence()
+    /**
+     * Consulta de contexto: primera cláusula de la primera línea de cuerpo del
+     * resumen, limpia de Markdown y acotada a ~10 palabras. Es la que mejor
+     * desambigua el tema en la búsqueda de artículos de Wikipedia: la búsqueda
+     * de MediaWiki exige todos los términos, así que una frase larga puede dar
+     * cero resultados y una cláusula corta con contexto ("los hongos se
+     * reproducen mediante esporas") acierta el artículo principal.
+     */
+    internal fun buildContentQuery(summary: String): String? {
+        if (summary.isBlank()) return null
+        val withoutMeta = summary.replace(BINOT_META_REGEX, " ")
+        val withoutCode = withoutMeta.replace(MD_CODE_FENCE_REGEX, " ")
+        val lines = withoutCode.lineSequence()
             .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .take(2)
-            .joinToString(" ")
-        return labelQuery.takeIf { it.isNotBlank() }
+            .filter { it.isNotEmpty() }
+            .toList()
+        if (lines.isEmpty()) return null
+        val bodyLines = lines.filterNot { it.startsWith("#") }.ifEmpty { lines }
+
+        val clause = bodyLines
+            .asSequence()
+            .map { cleanKeywordText(firstClause(it)) }
+            .firstOrNull { it.length >= MIN_CLAUSE_CHARS && it.count { c -> c.isLetter() } >= 4 }
+            ?: return null
+        val words = clause.split(' ').filter { it.isNotBlank() }
+        if (words.size < 2) return null
+        var query = words.take(MAX_CONTENT_QUERY_WORDS).joinToString(" ")
+        if (query.length > MAX_CONTENT_QUERY_CHARS) {
+            val cut = query.take(MAX_CONTENT_QUERY_CHARS)
+            query = cut.substringBeforeLast(' ', cut).trim()
+        }
+        return query.takeIf { hasLexicalSubstance(it) }
     }
 
     internal fun mapToWikiLanguage(language: String): String {

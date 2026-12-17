@@ -13,100 +13,215 @@ import org.robolectric.annotation.Config
 @Config(sdk = [33])
 class NoteImagesRepositoryTest {
 
+    private val fungiSummary = """
+        <!--BINOT_META:Spanish_summary_detailed-->
+
+        ## Reproducción asexual
+
+        Los hongos se reproducen mediante esporas, que pueden ser asexuales o sexuales. Las esporas viajan por el aire.
+    """.trimIndent()
+
+    // ---------------------------------------------------------------- plan
+
     @Test
-    fun buildQuery_stripsMetaAndPunctuation() {
-        val query = NoteImagesRepository.buildWikipediaQuery(
-            title = "<!--BINOT_META:Spanish_summary_detailed-->¿Qué es la fotosíntesis? 🌱",
-            labels = emptyList()
+    fun buildSearchPlan_usesTitleAndFirstBodySentence() {
+        val plan = NoteImagesRepository.buildSearchPlan(
+            title = "Reproducción de los hongos",
+            labels = listOf("Biología"),
+            summary = fungiSummary
         )
-        assertEquals("Qué es la fotosíntesis", query)
+        assertEquals("Reproducción de los hongos", plan.exactTitle)
+        assertTrue(plan.contentQuery.orEmpty().startsWith("Los hongos se reproducen mediante esporas"))
+        assertFalse(plan.isEmpty)
     }
 
     @Test
-    fun buildQuery_limitsToSixWords() {
-        val query = NoteImagesRepository.buildWikipediaQuery(
-            title = "one two three four five six seven eight",
-            labels = emptyList()
-        )
-        assertEquals("one two three four five six", query)
-    }
-
-    @Test
-    fun buildQuery_fallsBackToLabelsWhenTitleHasNoSubstance() {
-        val query = NoteImagesRepository.buildWikipediaQuery(
+    fun buildSearchPlan_emojiTitleFallsBackToLabelsAndContent() {
+        val plan = NoteImagesRepository.buildSearchPlan(
             title = "🌱",
-            labels = listOf("Biology", "Plants", "Extra")
+            labels = listOf("Biología"),
+            summary = "Los hongos se reproducen mediante esporas."
         )
-        assertEquals("Biology Plants", query)
+        assertNull(plan.exactTitle)
+        assertTrue(plan.keywordQuery.orEmpty().contains("Biología", ignoreCase = true))
+        assertTrue(plan.contentQuery.orEmpty().contains("hongos", ignoreCase = true))
     }
 
     @Test
-    fun buildQuery_returnsNullWhenNothingUsable() {
-        assertNull(NoteImagesRepository.buildWikipediaQuery("", emptyList()))
-        assertNull(NoteImagesRepository.buildWikipediaQuery("??", listOf(" ")))
-    }
-
-    @Test
-    fun extractKeywords_prioritizesTitleSkipsStopwordsAndCapsAtFive() {
-        val keywords = NoteImagesRepository.extractKeywords(
-            title = "Photosynthesis: The Process That Powers Life",
-            labels = listOf("Biology", "Plants"),
-            summary = "## Leaf structure\nChlorophyll absorbs light; chlorophyll captures energy."
-        )
-        assertTrue(keywords.isNotEmpty())
-        assertTrue(keywords.size <= 5)
-        assertEquals("Photosynthesis", keywords.first())
-        assertFalse(keywords.any { it.equals("the", ignoreCase = true) })
-        assertFalse(keywords.any { it.equals("that", ignoreCase = true) })
-        assertFalse(keywords.any { it.equals("process", ignoreCase = true) })
-        assertTrue(keywords.any { it.equals("Biology", ignoreCase = true) })
-    }
-
-    @Test
-    fun extractKeywords_bodyRepetitionDoesNotOutrankTitle() {
-        val keywords = NoteImagesRepository.extractKeywords(
-            title = "Mitochondria",
-            labels = emptyList(),
-            summary = "cell ".repeat(100) + "ATP energy"
-        )
-        assertEquals("Mitochondria", keywords.first())
-    }
-
-    @Test
-    fun buildSearchQueries_returnsUpToFiveUniqueKeywords() {
-        val queries = NoteImagesRepository.buildSearchQueries(
-            title = "Photosynthesis light reaction",
-            labels = listOf("Biology", "Plants", "Chlorophyll"),
-            summary = "## Calvin cycle\nATP glucose"
-        )
-        assertTrue(queries.size <= 5)
-        assertEquals("Photosynthesis", queries.first())
-        assertEquals(queries.size, queries.distinctBy { it.lowercase() }.size)
-    }
-
-    @Test
-    fun buildSearchQueries_usesLabelsAsPrimaryWhenTitleIsEmoji() {
-        val queries = NoteImagesRepository.buildSearchQueries(
-            title = "🌱",
-            labels = listOf("Biology", "Plants"),
-            summary = ""
-        )
-        assertEquals(listOf("Biology", "Plants"), queries)
-    }
-
-    @Test
-    fun buildSearchQueries_emptyWhenNothingUsable() {
-        assertTrue(NoteImagesRepository.buildSearchQueries("", emptyList(), "").isEmpty())
+    fun buildSearchPlan_emptyWhenNothingUsable() {
+        val plan = NoteImagesRepository.buildSearchPlan("🌱", listOf(" "), "<!--BINOT_META:x-->")
+        assertTrue(plan.isEmpty)
         assertFalse(NoteImagesRepository.canSearch("🌱", listOf(" "), "<!--BINOT_META:x-->"))
     }
 
     @Test
-    fun buildSummaryQuery_stripsMarkdownAndSkipsMetaLines() {
-        val query = NoteImagesRepository.buildSummaryQuery(
-            "<!--BINOT_META:Spanish_summary_detailed-->\n\n## **La célula** vegetal\nDetalles"
+    fun buildSearchPlan_canSearchWithTitleOnly() {
+        assertTrue(NoteImagesRepository.canSearch("Fotosíntesis", emptyList(), ""))
+    }
+
+    // ------------------------------------------------------- content query
+
+    @Test
+    fun buildContentQuery_stripsMetaHeadingsAndMarkdown() {
+        val query = NoteImagesRepository.buildContentQuery(fungiSummary)
+        assertTrue(query!!.startsWith("Los hongos se reproducen mediante esporas"))
+        assertFalse(query.contains("BINOT_META"))
+        assertFalse(query.contains("#"))
+        assertFalse(query.contains("**"))
+    }
+
+    @Test
+    fun buildContentQuery_returnsNullForBlankOrMetaOnly() {
+        assertNull(NoteImagesRepository.buildContentQuery(""))
+        assertNull(NoteImagesRepository.buildContentQuery("<!--BINOT_META:Spanish_summary_detailed-->"))
+    }
+
+    @Test
+    fun buildContentQuery_capsLengthOnWordBoundary() {
+        val sentence = "Los hongos se reproducen mediante esporas que viajan por el aire y colonizan nuevos sustratos, y luego germinan."
+        val query = NoteImagesRepository.buildContentQuery(sentence.repeat(4))!!
+        assertTrue(query.length <= 120)
+        assertTrue(query.split(" ").size <= 10)
+        assertFalse(query.endsWith(" "))
+        assertTrue(query.split(" ").none { it.isEmpty() })
+    }
+
+    @Test
+    fun buildContentQuery_stopsAtFirstClauseToAvoidZeroHitQueries() {
+        val query = NoteImagesRepository.buildContentQuery(fungiSummary)
+        assertEquals("Los hongos se reproducen mediante esporas", query)
+    }
+
+    // ---------------------------------------------------------- keyphrases
+
+    @Test
+    fun extractKeyphrases_prioritizesTitleSkipsStopwordsAndCapsAtFive() {
+        val phrases = NoteImagesRepository.extractKeyphrases(
+            title = "Photosynthesis: The Process That Powers Life",
+            labels = listOf("Biology", "Plants"),
+            summary = "## Leaf structure\nChlorophyll absorbs light; chlorophyll captures energy."
         )
-        assertEquals("La célula vegetal", query)
-        assertNull(NoteImagesRepository.buildSummaryQuery(""))
+        assertTrue(phrases.isNotEmpty())
+        assertTrue(phrases.size <= 5)
+        assertEquals("Photosynthesis", phrases.first())
+        assertFalse(phrases.any { it.equals("the", ignoreCase = true) })
+        assertFalse(phrases.any { it.equals("that", ignoreCase = true) })
+        assertFalse(phrases.any { it.equals("process", ignoreCase = true) })
+        assertTrue(phrases.any { it.equals("Biology", ignoreCase = true) })
+    }
+
+    @Test
+    fun extractKeyphrases_fungalReproductionTitleKeepsBothContentWords() {
+        val phrases = NoteImagesRepository.extractKeyphrases(
+            title = "Reproducción de los hongos",
+            labels = listOf("Biología"),
+            summary = fungiSummary
+        )
+        assertTrue(phrases.any { it.equals("hongos", ignoreCase = true) })
+        assertTrue(phrases.any { it.equals("Biología", ignoreCase = true) })
+        assertFalse(phrases.any { it.equals("de", ignoreCase = true) || it.equals("los", ignoreCase = true) })
+    }
+
+    @Test
+    fun extractKeyphrases_bodyRepetitionDoesNotOutrankTitle() {
+        val phrases = NoteImagesRepository.extractKeyphrases(
+            title = "Mitochondria",
+            labels = emptyList(),
+            summary = "cell ".repeat(100) + "ATP energy"
+        )
+        assertEquals("Mitochondria", phrases.first())
+    }
+
+    @Test
+    fun extractKeyphrases_capturesMultiWordHeadings() {
+        val phrases = NoteImagesRepository.extractKeyphrases(
+            title = "Reproducción de los hongos",
+            labels = emptyList(),
+            summary = "## Reproducción asexual\n\n## Reproducción asexual\n\nLas esporas son células."
+        )
+        assertTrue(phrases.any { it.equals("Reproducción asexual", ignoreCase = true) })
+    }
+
+    @Test
+    fun buildKeywordQuery_joinsKeyphrasesIntoOneQuery() {
+        val query = NoteImagesRepository.buildKeywordQuery(
+            title = "Reproducción de los hongos",
+            labels = listOf("Biología"),
+            summary = fungiSummary
+        )!!
+        val tokens = query.split(" ")
+        assertTrue(tokens.size <= 6)
+        assertTrue(tokens.any { it.equals("hongos", ignoreCase = true) })
+        assertTrue(tokens.any { it.equals("Biología", ignoreCase = true) })
+    }
+
+    // ---------------------------------------------------------- API parsing
+
+    @Test
+    fun parseTitleLookup_returnsCanonicalTitleWhenPageExists() {
+        val json = """
+            {
+              "query": {
+                "pages": {
+                  "7271": {"pageid": 7271, "ns": 0, "title": "Fotosíntesis", "contentmodel": "wikitext"}
+                }
+              }
+            }
+        """.trimIndent()
+        assertEquals("Fotosíntesis", NoteImagesRepository.parseTitleLookup(json))
+    }
+
+    @Test
+    fun parseTitleLookup_returnsNullWhenMissing() {
+        val json = """
+            {
+              "query": {
+                "pages": {
+                  "-1": {"ns": 0, "title": "Reproducción de los hongos", "missing": ""}
+                }
+              }
+            }
+        """.trimIndent()
+        assertNull(NoteImagesRepository.parseTitleLookup(json))
+    }
+
+    @Test
+    fun parseTitleLookup_returnsNullForInvalidJson() {
+        assertNull(NoteImagesRepository.parseTitleLookup("not json"))
+    }
+
+    @Test
+    fun parseSearchTitles_ordersBySearchIndex() {
+        val json = """
+            {
+              "query": {
+                "search": [
+                  {"ns": 0, "title": "Fungi", "index": 2},
+                  {"ns": 0, "title": "Espora", "index": 1},
+                  {"ns": 0, "title": "Reproducción sexual", "index": 3}
+                ]
+              }
+            }
+        """.trimIndent()
+        assertEquals(
+            listOf("Espora", "Fungi", "Reproducción sexual"),
+            NoteImagesRepository.parseSearchTitles(json)
+        )
+    }
+
+    @Test
+    fun parseSearchTitles_emptyOnMalformedResponse() {
+        assertTrue(NoteImagesRepository.parseSearchTitles("{}").isEmpty())
+    }
+
+    // -------------------------------------------------- metadata and filters
+
+    @Test
+    fun cleanMetadataText_stripsHtmlAndDecodesEntities() {
+        val cleaned = NoteImagesRepository.cleanMetadataText(
+            "<a href=\"x\">Photo</a>&nbsp;by <b>Jane</b> &amp; Co. &#39;24 &#x2014; ok"
+        )
+        assertEquals("Photo by Jane & Co. '24 — ok", cleaned)
     }
 
     @Test
@@ -116,14 +231,6 @@ class NoteImagesRepositoryTest {
         assertEquals("es", NoteImagesRepository.mapToWikiLanguage("Spanish"))
         assertEquals("de", NoteImagesRepository.mapToWikiLanguage("DE"))
         assertEquals("en", NoteImagesRepository.mapToWikiLanguage("klingon"))
-    }
-
-    @Test
-    fun cleanMetadataText_stripsHtmlAndDecodesEntities() {
-        val cleaned = NoteImagesRepository.cleanMetadataText(
-            "<a href=\"x\">Photo</a>&nbsp;by <b>Jane</b> &amp; Co. &#39;24 &#x2014; ok"
-        )
-        assertEquals("Photo by Jane & Co. '24 — ok", cleaned)
     }
 
     @Test
