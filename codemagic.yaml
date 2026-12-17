@@ -205,7 +205,10 @@ workflows:
           xcrun simctl spawn "$UDID" defaults write com.obinot.app "obinot.onboarding_done" -bool YES
           ( xcrun simctl launch --console-pty "$UDID" com.obinot.app -obinot.onboarding_done YES > iosApp/build/smoke/console.log 2>&1 ) &
           LPID=$!
-          sleep 15
+          sleep 10
+          touch iosApp/build/smoke/screen.png
+          xcrun simctl io "$UDID" screenshot iosApp/build/smoke/screen.png 2>&1 || true
+          sleep 5
           kill $LPID 2>/dev/null || true
           echo "===== CONSOLE ====="
           cat iosApp/build/smoke/console.log || true
@@ -221,6 +224,7 @@ workflows:
           xcrun simctl shutdown "$UDID" 2>/dev/null || true
     artifacts:
       - iosApp/build/Build/Products/Debug-iphonesimulator/Obinot.app
+      - iosApp/build/smoke/screen.png
 
   android-apk:
     name: Obinot Android (APK)
