@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.obinot.app.ui.screens
 
 import androidx.compose.animation.*
@@ -64,7 +62,7 @@ import com.obinot.app.platform.rememberDocumentPicker
 import com.obinot.app.platform.rememberFileDropImporter
 import com.obinot.app.platform.rememberIsLandscape
 import com.obinot.app.platform.rememberMicrophonePermission
-import com.obinot.app.resources.Res
+import com.obinot.app.resources.*
 import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.ui.components.ProfileAvatar
@@ -733,9 +731,10 @@ fun RecordScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        LoadingIndicator(
+                        CircularProgressIndicator(
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(48.dp),
+                            strokeWidth = 4.dp
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
@@ -1289,9 +1288,10 @@ private fun RecordScreenActionButtons(
                     contentAlignment = Alignment.Center
                 ) {
                     if (isStopPressed && recordMode == 1) {
-                        LoadingIndicator(
+                        CircularProgressIndicator(
                             color = MaterialTheme.colorScheme.onTertiary,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 3.dp
                         )
                     } else {
                         Icon(
