@@ -1,11 +1,9 @@
 name: iOS release (TestFlight)
 
-# Runs on version tags. It only uploads when Apple signing secrets are
-# configured; otherwise it succeeds with a warning (see docs/IOS_RELEASE.md).
+# Manual only: unsigned iOS releases are built in Codemagic (mac_mini_m2) and
+# attached to the GitHub Release by release.yml. Tags intentionally do not
+# trigger this workflow to avoid long GitHub macOS runner queues.
 on:
-  push:
-    tags:
-      - 'v*.*.*'
   workflow_dispatch:
 
 concurrency:
