@@ -34,6 +34,9 @@ workflows:
         - pattern: dev
           include: true
           source: true
+        - pattern: main
+          include: true
+          source: true
     scripts:
       - name: Install tools (xcodegen + pinned Gradle 9.7.1)
         script: |
@@ -74,8 +77,8 @@ workflows:
           fi
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
           cd rust/obinot-diagrams
-          cargo build --release --locked --target aarch64-apple-ios
-          cargo build --release --locked --target aarch64-apple-ios-sim
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios-sim
 
       - name: Generate Xcode project
         script: |
@@ -161,8 +164,8 @@ workflows:
           fi
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
           cd rust/obinot-diagrams
-          cargo build --release --locked --target aarch64-apple-ios
-          cargo build --release --locked --target aarch64-apple-ios-sim
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios-sim
 
       - name: Generate Xcode project
         script: |

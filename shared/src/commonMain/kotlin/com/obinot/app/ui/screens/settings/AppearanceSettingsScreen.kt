@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.obinot.app.platform.rememberDocumentPicker
 import com.obinot.app.platform.rememberPlatformContext
+import com.obinot.app.platform.supportsInAppLanguage
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.AppLanguage
 import com.obinot.app.ui.components.BouncyButton
@@ -222,13 +223,15 @@ fun AppearanceSettingsScreen(
                 checked = noteImagesEnabled,
                 onCheckedChange = { viewModel.saveNoteImagesEnabled(it) }
             )
-            SectionRowDivider()
-            SettingsSelectorRow(
-                icon = Icons.Default.Language,
-                label = stringResource(Res.string.settings_app_language),
-                value = currentAppLanguage.displayLabel(),
-                onClick = { showAppLanguageSheet = true }
-            )
+            if (supportsInAppLanguage) {
+                SectionRowDivider()
+                SettingsSelectorRow(
+                    icon = Icons.Default.Language,
+                    label = stringResource(Res.string.settings_app_language),
+                    value = currentAppLanguage.displayLabel(),
+                    onClick = { showAppLanguageSheet = true }
+                )
+            }
         }
     }
 
@@ -259,7 +262,7 @@ fun AppearanceSettingsScreen(
         )
     }
 
-    if (showAppLanguageSheet) {
+    if (showAppLanguageSheet && supportsInAppLanguage) {
         val currentLabel = currentAppLanguage.displayLabel()
         val optionLabels = supportedAppLanguages.map { it.displayLabel() }
         SettingsSelectionSheet(

@@ -82,10 +82,13 @@ import androidx.compose.ui.backhandler.PredictiveBackHandler
 import com.obinot.app.data.formatMillis
 import com.obinot.app.data.platformDisplayLanguage
 import com.obinot.app.platform.PlatformAudioFilePickerSheetHost
+import com.obinot.app.platform.PlatformUri
+import com.obinot.app.platform.rememberDocumentPicker
 import com.obinot.app.platform.rememberFileCreateLauncher
 import com.obinot.app.platform.rememberFileSharer
 import com.obinot.app.platform.rememberIsLandscape
 import com.obinot.app.platform.rememberPlatformContext
+import com.obinot.app.platform.supportsCustomPickerSheet
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.parseRawHighlights
 import com.obinot.app.ui.components.WavyLinearProgressIndicator
@@ -252,6 +255,22 @@ fun ResultScreen(
     val rawTextScrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val audioPicker = rememberDocumentPicker(arrayOf("audio/*"))
+    val replaceAudioFromPicker: (PlatformUri) -> Unit = { uri ->
+        showAudioPicker = false
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar(getString(Res.string.result_replacing_audio))
+        }
+        viewModel.replaceAudio(context, uri) { success ->
+            coroutineScope.launch {
+                if (success) {
+                    snackbarHostState.showSnackbar(getString(Res.string.result_replace_success))
+                } else {
+                    snackbarHostState.showSnackbar(getString(Res.string.result_replace_failed))
+                }
+            }
+        }
+    }
 
     var selectionContentBounds by remember { mutableStateOf<Rect?>(null) }
     var dragPointerWindowY by remember { mutableStateOf<Float?>(null) }
@@ -1816,24 +1835,19 @@ fun ResultScreen(
     }
 
     if (showAudioPicker) {
-        PlatformAudioFilePickerSheetHost(
-            onDismiss = { showAudioPicker = false },
-            onFileSelected = { uri ->
+        if (supportsCustomPickerSheet) {
+            PlatformAudioFilePickerSheetHost(
+                onDismiss = { showAudioPicker = false },
+                onFileSelected = { uri -> replaceAudioFromPicker(uri) }
+            )
+        } else {
+            LaunchedEffect(Unit) {
                 showAudioPicker = false
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar(getString(Res.string.result_replacing_audio))
-                }
-                viewModel.replaceAudio(context, uri) { success ->
-                    coroutineScope.launch {
-                        if (success) {
-                            snackbarHostState.showSnackbar(getString(Res.string.result_replace_success))
-                        } else {
-                            snackbarHostState.showSnackbar(getString(Res.string.result_replace_failed))
-                        }
-                    }
+                audioPicker.launch { uri ->
+                    if (uri != null) replaceAudioFromPicker(uri)
                 }
             }
-        )
+        }
     }
 
     // Side panel sheet — solo portrait.

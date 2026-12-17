@@ -48,6 +48,7 @@ fun FloatingPillNavBar(
 ) {
     val haptics = LocalHapticFeedback.current
     val isDuo = LocalIsDuoMode.current
+    val backdrop = LocalFrostedBackdrop.current
     val shape = RoundedCornerShape(32.dp)
     val selectedContainer = if (isDuo) MaterialTheme.colorScheme.secondaryContainer
     else MaterialTheme.colorScheme.primaryContainer
@@ -67,8 +68,21 @@ fun FloatingPillNavBar(
             .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 16.dp)
             .height(68.dp)
             .shadow(elevation = 16.dp, shape = shape, clip = false)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(
+                if (backdrop != null) {
+                    Modifier.frostedSurface(
+                        backdrop = backdrop,
+                        shape = shape,
+                        tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                        fallbackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        radius = 28.dp
+                    )
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                }
+            )
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),

@@ -30,6 +30,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.obinot.app.platform.rememberExternalUrlOpener
+import com.obinot.app.platform.supportsInAppLanguage
 import com.obinot.app.resources.*
 import com.obinot.core.data.api.Content
 import com.obinot.core.data.api.GenerateContentRequest
@@ -80,6 +82,8 @@ import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.ui.components.BouncyToggleButton
 import com.obinot.app.ui.components.FrostedModalBottomSheet
+import com.obinot.app.ui.components.LocalFrostedBackdrop
+import com.obinot.app.ui.components.frostedSurface
 import com.obinot.app.ui.components.LoadPhase
 import com.obinot.app.ui.components.PhaseLoader
 import com.obinot.app.ui.components.displayLabel
@@ -153,15 +157,13 @@ fun OnboardingScreen(
     val isFinalPage = pagerState.currentPage == 7
     val isVerificationPage = pagerState.currentPage == 6
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+    ) {
         if (!isPreflightPage) {
             ReactiveBackground(mood = mood, blurEnabled = blurEnabled)
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface)
-            )
         }
 
         Scaffold(
@@ -272,7 +274,7 @@ fun OnboardingScreen(
             Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
 
                 // En la página 0 el selector está dentro de la propia página.
-                if (!isPreflightPage && !isFinalPage) {
+                if (!isPreflightPage && !isFinalPage && supportsInAppLanguage) {
                     OnboardingLanguageSelector(
                         selected = appLanguage,
                         onSelect = { code ->
@@ -661,10 +663,26 @@ private fun OnboardingBottomBar(
     onNext: () -> Unit
 ) {
     val containerAlpha = if (blurEnabled) 0.72f else 0.92f
+    val backdrop = LocalFrostedBackdrop.current
+    val useGlass = blurEnabled && backdrop != null
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = containerAlpha),
+        color = if (useGlass) Color.Transparent else MaterialTheme.colorScheme.surface.copy(alpha = containerAlpha),
         tonalElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (useGlass) {
+                    Modifier.frostedSurface(
+                        backdrop = backdrop!!,
+                        shape = RectangleShape,
+                        tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        fallbackColor = MaterialTheme.colorScheme.surface,
+                        radius = 20.dp
+                    )
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Row(
             modifier = Modifier
@@ -787,14 +805,18 @@ private fun PreflightPage(
 ) {
     Spacer(modifier = Modifier.height(topPadding + 16.dp))
 
-    // Selector de idioma arriba, sin efectos pesados.
-    OnboardingLanguageSelector(
-        selected = appLanguage,
-        onSelect = onLanguageSelect,
-        modifier = Modifier.fillMaxWidth()
-    )
-
-    Spacer(modifier = Modifier.height(48.dp))
+    if (supportsInAppLanguage) {
+        // Selector de idioma arriba, sin efectos pesados.
+        OnboardingLanguageSelector(
+            selected = appLanguage,
+            onSelect = onLanguageSelect,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(48.dp))
+    } else {
+        FloatingIcon(Icons.Default.Tune)
+        Spacer(modifier = Modifier.height(28.dp))
+    }
 
     Text(
         text = stringResource(Res.string.onboarding_blur_toggle_title),

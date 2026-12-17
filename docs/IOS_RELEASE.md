@@ -47,8 +47,12 @@ cubierto por las 250 min/mes gratis del plan personal) genera el mismo IPA sin
 firmar. **No ejecuta tests a propósito**: esos minutos son de pago/limitados, mientras que
 GitHub Actions es gratis en repos públicos y ya corre `:shared:iosSimulatorArm64Test` y
 `cargo test`. Sí construye las librerías estáticas de Rust para iOS antes de Xcode (igual que
-`ios-dev.yml`) para que el render de Mermaid quede enlazado. El workflow `ios-simulator`
-produce el `.app` de simulador para App Preview.
+`ios-dev.yml`, con `--features text-paths`) para que el render de Mermaid quede enlazado. El
+workflow `ios-simulator` produce el `.app` de simulador para App Preview.
+
+Para publicar el IPA junto al APK en un release: subir el IPA a la rama
+`release-ios-assets` en `release-assets/Obinot-<tag>-ios-unsigned.ipa` antes de empujar el
+tag `vX.Y.Z`; `.github/workflows/release.yml` lo descarga y lo adjunta al release.
 
 > Nota: el workflow `ios-dev.yml` de GitHub Actions está deshabilitado manualmente porque la
 > cola de runners macOS gratuitos es demasiado larga; por eso los builds iOS se lanzan a mano
@@ -89,31 +93,28 @@ Con eso, un push de tag `vX.Y.Z` archiva, firma y sube el build a App Store Conn
 
 ## Estado actual de la app iOS
 
-Arquitectura híbrida:
-
 - `:shared` (KMP) contiene lógica de negocio, repositorios (Room KMP + DataStore), ViewModels,
-  `BackupCodec` (kmp-zip), Coil 3, Haze y las pantallas Compose compartidas.
-- `iosApp/` aloja la app SwiftUI: `MainViewControllerKt.MainViewController()` embebe Compose
-  (`IosComposeApp`) con navegación History ↔ Result ↔ Trash usando `SharedTransitionLayout` +
-  `AnimatedContent`; el resto (Onboarding, hoja de grabación nativa con AVAudioRecorder,
-  Ajustes) es SwiftUI nativo sobre el mismo contenedor (`sharedIosContainer`).
-- La hoja de grabación (`RecordingSheet.swift`) graba AAC/M4A a temp y llama a
-  `IosAppBridge.importRecording`: copia el audio a `Documents/audio_records`, crea la nota con
-  `PENDING_TRANSCRIPTION` y Compose abre `ResultScreen`, que dispara transcripción → título →
-  auto-proceso. El temporal se borra solo si la importación tuvo éxito.
-- `.binot` abiertos desde la app Archivos entran por `.onOpenURL` →
-  `IosAppBridge.importBinotFile` (con acceso security-scoped) y se abren en la pantalla Result.
+  `BackupCodec` (kmp-zip), Coil 3, Haze, `IosAudioRecorder` (AVAudioRecorder/AAC) y **todas las
+  pantallas Compose** (onboarding, grabación, historial, resultado, papelera y ajustes).
+- `iosApp/` es un host SwiftUI mínimo: `MainViewControllerKt.MainViewController()` embebe
+  `IosComposeApp` y `.onOpenURL` importa `.binot` con `IosAppBridge.importBinotFile`.
 - Tema iOS (`PlatformBinotTheme.ios.kt`): espejo de Material 3 Expressive con Duo Mode
   (mismas paletas que Android), AMOLED en negro puro y el resto de `ColorStyle` derivados del
-  color semilla. El catálogo `Assets.xcassets/AppIcon.appiconset` provee el icono 1024×1024.
+  color semilla. La status bar ajusta su contraste según el tema.
+- Las barras (pill flotante, footer del onboarding y sheets) usan Haze con `LocalFrostedBackdrop`
+  real, igual que Android.
 - Mermaid en iOS: el crate `rust/obinot-diagrams` expone una C ABI (`obinot_render_mermaid`,
-  `obinot_free_string`), enlazada por cinterop en `shared/build.gradle.kts` cuando existen las
-  librerías estáticas; si no existen, se compila un fallback que muestra el error card.
+  `obinot_free_string`), enlazada por cinterop cuando existen las librerías estáticas. Las builds
+  iOS compilan Rust con `--features text-paths`: `usvg 0.51` convierte `<text>` a `<path>` con
+  DejaVu Sans embebida, porque Skia/Coil en iOS no dibuja texto SVG.
+- Compresión en iOS: `AVAudioFile` re-codifica AAC con el bitrate objetivo (con fallback a
+  `AVAssetExportSession`).
 - LaTeX en iOS (`RaTeXMath.ios.kt`) usa un pretty-printer Unicode offline (fracciones, scripts,
   griego, operadores, `\ce{}`); no requiere WebView ni CDN.
-- Limitación conocida: el idioma de la app (`appLanguage`) se persiste y lo usan las pantallas
-  SwiftUI, pero Compose Multiplatform 1.13 no expone un override limpio de locale en runtime,
-  así que los strings de Compose siguen el idioma del dispositivo hasta que CMP lo soporte.
+- Idioma: iOS sigue el idioma del sistema (en/es/de vía `CFBundleLocalizations`); el selector de
+  idioma in-app y las opciones Fast/live transcript/background service/picker propio se ocultan
+  en iOS mediante `PlatformCapabilities.ios.kt` (no implementadas todavía).
+- Actualizaciones en iOS: aviso manual con enlace a GitHub Releases (el IPA es sin firmar).
 
 El pipeline Gradle/KMP -> Xcode -> simulador está cubierto por `ios-dev.yml` (arm64) y el
 archivado firmado + TestFlight por `ios-release.yml` (tags `v*.*.*`, condicionado a secrets).

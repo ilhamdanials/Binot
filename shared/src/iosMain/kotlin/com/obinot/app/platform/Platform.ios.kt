@@ -7,8 +7,17 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 import okio.FileSystem
 import okio.Path.Companion.toPath
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import platform.AVFAudio.AVAudioFile
+import platform.AVFAudio.AVAudioPCMBuffer
 import platform.AVFAudio.AVAudioPlayer
 import platform.AVFAudio.AVAudioPlayerDelegateProtocol
+import platform.AVFAudio.AVEncoderBitRateKey
+import platform.AVFAudio.AVFormatIDKey
+import platform.AVFAudio.AVNumberOfChannelsKey
+import platform.AVFAudio.AVSampleRateKey
+import platform.CoreAudioTypes.kAudioFormatMPEG4AAC
 import platform.AVFoundation.AVAssetExportPresetAppleM4A
 import platform.AVFoundation.AVAssetExportSession
 import platform.AVFoundation.AVAssetExportSessionStatusCompleted
@@ -54,41 +63,120 @@ actual suspend fun compressAudio(
     outputPath: String,
     targetBitrate: Int,
     onProgress: (percent: Int) -> Unit
-): CompressedAudio? =
+): CompressedAudio? = withContext(Dispatchers.Default) {
     try {
         onProgress(0)
+        val originalSize = iosFileSize(inputPath)
+        if (originalSize <= 0L) return@withContext null
         val outUrl = NSURL.fileURLWithPath(outputPath)
+        val tempPath = outputPath.substringBeforeLast('.', outputPath) + "_tmp.m4a"
+        val tempUrl = NSURL.fileURLWithPath(tempPath)
+        try {
+            NSFileManager.defaultManager.removeItemAtURL(tempUrl, error = null)
+        } catch (_: Exception) {}
         try {
             NSFileManager.defaultManager.removeItemAtURL(outUrl, error = null)
-        } catch (_: Exception) {
-            // ignore
-        }
-        val asset = AVURLAsset(uRL = NSURL.fileURLWithPath(inputPath), options = null)
-        val session = AVAssetExportSession(
-            asset = asset,
-            presetName = AVAssetExportPresetAppleM4A
-        )
-        if (session == null) {
-            null
+        } catch (_: Exception) {}
+
+        // 1) Preferred: re-encode with AVAudioFile honoring the target bitrate
+        //    (AVAssetExportSession's AppleM4A preset ignores targetBitrate).
+        val encoded = encodeWithBitrate(inputPath, tempPath, targetBitrate, onProgress)
+        if (encoded && iosFileSize(tempPath) > 0L && iosCopyFile(tempPath, outputPath)) {
+            iosDeleteFile(tempPath)
         } else {
-            session.outputURL = outUrl
-            session.outputFileType = AVFileTypeAppleM4A
-            val ok = suspendCoroutine<Boolean> { cont ->
-                session.exportAsynchronouslyWithCompletionHandler {
-                    onProgress(100)
-                    cont.resume(session.status == AVAssetExportSessionStatusCompleted)
-                }
-            }
-            val newSize = iosFileSize(outputPath)
-            if (ok && newSize > 0L) {
-                CompressedAudio(outputPath, iosFileSize(inputPath), newSize)
-            } else {
-                null
-            }
+            iosDeleteFile(tempPath)
+            // 2) Fallback for unusual containers: AVAssetExportSession preset.
+            exportAppleM4a(inputPath, tempPath, outputPath, onProgress)
+        }
+
+        val newSize = iosFileSize(outputPath)
+        if (newSize in 1L until originalSize) {
+            CompressedAudio(outputPath, originalSize, newSize)
+        } else {
+            iosDeleteFile(outputPath)
+            null
         }
     } catch (_: Exception) {
         null
     }
+}
+
+private fun encodeWithBitrate(
+    inputPath: String,
+    outputPath: String,
+    targetBitrate: Int,
+    onProgress: (percent: Int) -> Unit
+): Boolean {
+    return try {
+        val input = AVAudioFile(
+            forReading = NSURL.fileURLWithPath(inputPath),
+            error = null
+        )
+        val inFormat = input.processingFormat
+        val settings: Map<Any?, Any?> = mapOf(
+            AVFormatIDKey to kAudioFormatMPEG4AAC.toInt(),
+            AVSampleRateKey to inFormat.sampleRate,
+            AVNumberOfChannelsKey to inFormat.channelCount.toInt(),
+            AVEncoderBitRateKey to targetBitrate
+        )
+        val output = AVAudioFile(
+            forWriting = NSURL.fileURLWithPath(outputPath),
+            settings = settings,
+            commonFormat = inFormat.commonFormat,
+            interleaved = inFormat.interleaved,
+            error = null
+        )
+        val buffer = AVAudioPCMBuffer(
+            pCMFormat = inFormat,
+            frameCapacity = 8192u
+        )
+        val totalFrames = input.length
+        while (true) {
+            val readOk = input.readIntoBuffer(buffer, error = null)
+            if (!readOk || buffer.frameLength == 0u) break
+            val writeOk = output.writeFromBuffer(buffer, error = null)
+            if (!writeOk) return false
+            if (totalFrames > 0L) {
+                val pct = ((input.framePosition * 100L) / totalFrames)
+                    .toInt()
+                    .coerceIn(0, 99)
+                onProgress(pct)
+            }
+        }
+        onProgress(100)
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private suspend fun exportAppleM4a(
+    inputPath: String,
+    tempPath: String,
+    outputPath: String,
+    onProgress: (percent: Int) -> Unit
+): Boolean {
+    val tempUrl = NSURL.fileURLWithPath(tempPath)
+    try {
+        NSFileManager.defaultManager.removeItemAtURL(tempUrl, error = null)
+    } catch (_: Exception) {}
+    val asset = AVURLAsset(uRL = NSURL.fileURLWithPath(inputPath), options = null)
+    val session = AVAssetExportSession(
+        asset = asset,
+        presetName = AVAssetExportPresetAppleM4A
+    ) ?: return false
+    session.outputURL = tempUrl
+    session.outputFileType = AVFileTypeAppleM4A
+    val ok = suspendCoroutine<Boolean> { cont ->
+        session.exportAsynchronouslyWithCompletionHandler {
+            onProgress(100)
+            cont.resume(session.status == AVAssetExportSessionStatusCompleted)
+        }
+    }
+    val copied = ok && iosFileSize(tempPath) > 0L && iosCopyFile(tempPath, outputPath)
+    iosDeleteFile(tempPath)
+    return copied
+}
 
 actual fun createAudioPlayer(path: String, onCompletion: () -> Unit): AudioPlayerHandle =
     IosAudioPlayer(path, onCompletion)

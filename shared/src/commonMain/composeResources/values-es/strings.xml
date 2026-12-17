@@ -522,6 +522,8 @@
     <string name="settings_new_version_ready">Nueva versión lista: %1$s</string>
     <string name="settings_update_failed">Falló: %1$s</string>
     <string name="settings_up_to_date">La app está actualizada.</string>
+    <string name="settings_update_ios_body">Las versiones de iOS se distribuyen como IPA sin firmar en GitHub Releases. Descargá el IPA más reciente y actualizalo manualmente con AltStore, SideStore o tu herramienta de sideload.</string>
+    <string name="settings_update_ios_button">Abrir releases</string>
 
     <string name="settings_about">Acerca de</string>
     <string name="settings_about_subtitle">Info de la app, licencia, links</string>

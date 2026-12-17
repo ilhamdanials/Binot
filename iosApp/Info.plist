@@ -17,9 +17,19 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>3.0</string>
+    <string>3.1</string>
     <key>CFBundleVersion</key>
-    <string>6</string>
+    <string>7</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>es</string>
+        <string>de</string>
+    </array>
+    <key>UIViewControllerBasedStatusBarAppearance</key>
+    <false/>
+    <key>UIStatusBarStyle</key>
+    <string>UIStatusBarStyleLightContent</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UILaunchScreen</key>
@@ -34,8 +44,6 @@
     </array>
     <key>NSMicrophoneUsageDescription</key>
     <string>Obinot usa el micrófono para grabar notas de voz y transcribirlas.</string>
-    <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Obinot usa el reconocimiento de voz para transcribir tus notas en el dispositivo.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Obinot accede a tus fotos para elegir tu foto de perfil.</string>
     <key>UIFileSharingEnabled</key>

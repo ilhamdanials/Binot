@@ -9,8 +9,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import platform.UIKit.UIApplication
+import platform.UIKit.UIStatusBarStyleDarkContent
+import platform.UIKit.UIStatusBarStyleLightContent
+import platform.UIKit.setStatusBarStyle
 
 /**
  * iOS theme: two palettes — Duo Mode (exact match with Android's Duo Mode)
@@ -228,6 +233,7 @@ actual fun PlatformBinotTheme(
         else -> isSystemDark
     }
     val isAmoled = themeMode == 3
+    IosStatusBarAppearance(darkIcons = !isDark)
 
     if (colorStyle == ColorStyle.DUO_MODE) {
         val duoScheme = if (isDark) DuoDarkColorScheme else DuoLightColorScheme
@@ -250,5 +256,20 @@ actual fun PlatformBinotTheme(
             typography = Typography,
             content = content
         )
+    }
+}
+
+@Composable
+private fun IosStatusBarAppearance(darkIcons: Boolean) {
+    DisposableEffect(darkIcons) {
+        UIApplication.sharedApplication.setStatusBarStyle(
+            style = if (darkIcons) {
+                UIStatusBarStyleDarkContent
+            } else {
+                UIStatusBarStyleLightContent
+            },
+            animated = true
+        )
+        onDispose { }
     }
 }

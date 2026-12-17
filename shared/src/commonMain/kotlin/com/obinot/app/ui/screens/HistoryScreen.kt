@@ -89,6 +89,8 @@ import com.obinot.app.platform.rememberFileSharer
 import com.obinot.app.platform.rememberFlagPref
 import com.obinot.app.platform.rememberIsLandscape
 import com.obinot.app.platform.rememberPlatformContext
+import com.obinot.app.platform.supportsCustomPickerSheet
+import com.obinot.app.platform.supportsInAppUpdate
 import com.obinot.app.resources.*
 import com.obinot.app.ui.theme.parseHexColor
 import org.jetbrains.compose.resources.getString
@@ -252,7 +254,9 @@ fun HistoryScreen(
     val isTransitioning = animatedVisibilityScope.transition.currentState != animatedVisibilityScope.transition.targetState
 
     LaunchedEffect(Unit) {
-        viewModel.checkForAppUpdate(currentVersion)
+        if (supportsInAppUpdate) {
+            viewModel.checkForAppUpdate(currentVersion)
+        }
     }
 
     val documentPicker = rememberDocumentPicker(arrayOf("*/*"))
@@ -273,9 +277,10 @@ fun HistoryScreen(
     }
 
     var showNativePickerSheet by remember { mutableStateOf(false) }
+    val useCustomPickerSheet = useNativePicker && supportsCustomPickerSheet
 
     fun launchImportPicker() {
-        if (useNativePicker) {
+        if (useCustomPickerSheet) {
             showNativePickerSheet = true
         } else {
             startImport()
@@ -991,7 +996,7 @@ fun HistoryScreen(
         }
     }
 
-    if (showNativePickerSheet) {
+    if (showNativePickerSheet && useCustomPickerSheet) {
         PlatformFilePickerSheetHost(
             onDismiss = { showNativePickerSheet = false },
             onFileSelected = { uri ->
@@ -1158,7 +1163,7 @@ fun HistoryScreen(
         )
     }
 
-    if (latestRelease != null) {
+    if (latestRelease != null && supportsInAppUpdate) {
         val scrollWall = remember {
             object : NestedScrollConnection {
                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = available

@@ -30,6 +30,7 @@ import com.obinot.app.platform.rememberDocumentPicker
 import com.obinot.app.platform.rememberExternalUrlOpener
 import com.obinot.app.platform.rememberFileCreateLauncher
 import com.obinot.app.platform.rememberPlatformContext
+import com.obinot.app.platform.supportsInAppUpdate
 import com.obinot.app.platform.rememberNotificationPermissionRequester
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.BouncyButton
@@ -171,78 +172,92 @@ fun BackupAboutSettingsScreen(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )
-            if (updateState == UpdateState.Downloading) {
-                val animatedProgress by animateFloatAsState(targetValue = downloadProgress / 100f, label = "progress")
-                Spacer(Modifier.height(8.dp))
-                WavyLinearProgressIndicator(
-                    progress = { animatedProgress },
-                    modifier = Modifier.fillMaxWidth().height(6.dp),
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(Res.string.settings_downloading_progress, downloadProgress),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            } else if (updateState == UpdateState.Available) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(Res.string.settings_new_version_ready, latestVersionStr),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            } else if (updateState == UpdateState.Error) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(Res.string.settings_update_failed, latestVersionStr),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            } else if (updateState == UpdateState.Idle && latestVersionStr.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(Res.string.settings_up_to_date),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            when (updateState) {
-                UpdateState.Idle -> BouncyButton(
-                    onClick = { viewModel.checkForUpdate(platformContext, currentVersion) },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(Res.string.settings_check_update)) }
-                UpdateState.Checking -> BouncyButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.fillMaxWidth()
-                ) { CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) }
-                UpdateState.Available -> BouncyButton(
-                    onClick = { viewModel.startDownload(platformContext) },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(Res.string.settings_update_app)) }
-                UpdateState.Downloading -> BouncyOutlinedButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(Res.string.settings_downloading)) }
-                UpdateState.Downloaded -> BouncyButton(
-                    onClick = { viewModel.promptInstall(platformContext) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(Res.string.settings_install))
+            if (supportsInAppUpdate) {
+                if (updateState == UpdateState.Downloading) {
+                    val animatedProgress by animateFloatAsState(targetValue = downloadProgress / 100f, label = "progress")
+                    Spacer(Modifier.height(8.dp))
+                    WavyLinearProgressIndicator(
+                        progress = { animatedProgress },
+                        modifier = Modifier.fillMaxWidth().height(6.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(Res.string.settings_downloading_progress, downloadProgress),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else if (updateState == UpdateState.Available) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(Res.string.settings_new_version_ready, latestVersionStr),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else if (updateState == UpdateState.Error) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(Res.string.settings_update_failed, latestVersionStr),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else if (updateState == UpdateState.Idle && latestVersionStr.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(Res.string.settings_up_to_date),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
-                UpdateState.Error -> BouncyOutlinedButton(
-                    onClick = { viewModel.checkForUpdate(platformContext, currentVersion) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Error, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(Res.string.settings_retry))
+                Spacer(modifier = Modifier.height(16.dp))
+                when (updateState) {
+                    UpdateState.Idle -> BouncyButton(
+                        onClick = { viewModel.checkForUpdate(platformContext, currentVersion) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(stringResource(Res.string.settings_check_update)) }
+                    UpdateState.Checking -> BouncyButton(
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) }
+                    UpdateState.Available -> BouncyButton(
+                        onClick = { viewModel.startDownload(platformContext) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(stringResource(Res.string.settings_update_app)) }
+                    UpdateState.Downloading -> BouncyOutlinedButton(
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(stringResource(Res.string.settings_downloading)) }
+                    UpdateState.Downloaded -> BouncyButton(
+                        onClick = { viewModel.promptInstall(platformContext) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(Res.string.settings_install))
+                    }
+                    UpdateState.Error -> BouncyOutlinedButton(
+                        onClick = { viewModel.checkForUpdate(platformContext, currentVersion) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Error, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(Res.string.settings_retry))
+                    }
                 }
+            } else {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    stringResource(Res.string.settings_update_ios_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                BouncyButton(
+                    onClick = { openUrl("https://github.com/LexicoON/Obinot/releases/latest") },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(Res.string.settings_update_ios_button)) }
             }
         }
 

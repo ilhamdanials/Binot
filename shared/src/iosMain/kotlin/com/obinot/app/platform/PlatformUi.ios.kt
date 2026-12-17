@@ -104,7 +104,7 @@ actual fun rememberFlagPref(key: String, defaultValue: Boolean): FlagPref = reme
 
 @Composable
 actual fun rememberAppVersionName(): String = remember {
-    (NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String) ?: "3.0"
+    (NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String) ?: "3.1"
 }
 
 private fun iosIsLandscape(): Boolean {

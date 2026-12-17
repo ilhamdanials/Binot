@@ -98,7 +98,7 @@ class RecordViewModel(
             // Leer el flag de live transcript para pasárselo al manager.
             // Fast (mode 0) siempre corre el recognizer; Accurate (mode 1) lo hace
             // solo si el usuario lo pidió.
-            val liveTranscript = liveTranscriptEnabled.value
+            val liveTranscript = liveTranscriptEnabled.value && com.obinot.app.platform.supportsLiveTranscript
             audioRecorderManager.startRecording(
                 isEmulator = isEmulator,
                 mode = recordMode,

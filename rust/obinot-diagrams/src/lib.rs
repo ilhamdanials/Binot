@@ -3,10 +3,10 @@
 //! Pure Rust (via `mermaid-svg`) exposed through UniFFI so Android and iOS
 //! share the exact same renderer without a WebView or JavaScript runtime.
 
-use mermaid_svg::{render_with, Theme};
+use mermaid_svg::{Theme, render_with};
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 /// Theme colors supplied by the app. Hex strings like `#RRGGBB`.
 #[derive(uniffi::Record, Clone, Debug)]
@@ -88,6 +88,52 @@ pub struct ObinotDiagramTheme {
     pub dark: bool,
 }
 
+/// Flattens SVG `<text>` into vector `<path>` outlines using a bundled font.
+///
+/// Coil 3's SVG decoder on iOS is backed by Skia's SVG DOM, which does not
+/// render `<text>` elements (no font manager is wired up), so diagram labels
+/// disappear. Converting glyphs to paths keeps the SVG fully vector and
+/// self-contained for zooming and works identically on Skia without fonts.
+#[cfg(feature = "text-paths")]
+fn flatten_text_to_paths(svg: &str) -> Result<String, String> {
+    const FONT_DATA: &[u8] = include_bytes!("../assets/DejaVuSans.ttf");
+    const FONT_FAMILY: &str = "DejaVu Sans";
+
+    // mermaid-svg sets font-family="sans-serif" on the root <svg>; map known
+    // generic/Apple families to the embedded font.
+    let normalized = svg
+        .replace(
+            "font-family=\"sans-serif\"",
+            &format!("font-family=\"{FONT_FAMILY}\""),
+        )
+        .replace(
+            "font-family=\"Helvetica\"",
+            &format!("font-family=\"{FONT_FAMILY}\""),
+        );
+    let mut options = usvg::Options::default();
+    options.font_family = FONT_FAMILY.to_string();
+    options.font_size = 14.0;
+
+    let mut fontdb = usvg::fontdb::Database::new();
+    fontdb.load_font_data(FONT_DATA.to_vec());
+    fontdb.set_sans_serif_family(FONT_FAMILY);
+    fontdb.set_serif_family(FONT_FAMILY);
+    fontdb.set_monospace_family(FONT_FAMILY);
+    let font_resolver = usvg::FontdbResolver::new(move || fontdb.clone());
+    let resolvers = usvg::Resolvers {
+        font: &font_resolver,
+        ..usvg::Resolvers::default()
+    };
+
+    let tree = usvg::Tree::from_data(normalized.as_bytes(), &options, &resolvers)
+        .map_err(|err| err.to_string())?;
+    let write_options = usvg::WriteOptions {
+        preserve_text: false,
+        ..usvg::WriteOptions::default()
+    };
+    Ok(tree.to_string(&write_options))
+}
+
 unsafe fn c_string_or(ptr: *const c_char, fallback: &str) -> String {
     if ptr.is_null() {
         return fallback.to_string();
@@ -131,7 +177,10 @@ pub extern "C" fn obinot_render_mermaid(
                 dark: raw.dark,
             }
         };
-        render_mermaid(code_str, theme_value).ok()
+        let svg = render_mermaid(code_str, theme_value).ok()?;
+        #[cfg(feature = "text-paths")]
+        let svg = flatten_text_to_paths(&svg).unwrap_or(svg);
+        Some(svg)
     }));
 
     let svg = match rendered {
@@ -556,5 +605,39 @@ mod tests {
         .expect("sequence diagram should render");
         assert!(!svg.contains("auto-start-reverse"));
         assert!(svg.contains("orient=\"auto\""));
+    }
+
+    #[cfg(feature = "text-paths")]
+    #[test]
+    fn c_abi_flattens_text_to_paths_for_ios_skia() {
+        let mut theme = DiagramTheme::default();
+        theme.font_family = "sans-serif".to_string();
+        let code =
+            std::ffi::CString::new("graph TD\n    Inicio -->|Sí!| Decisión\n    Decisión --> Fin")
+                .unwrap();
+        let raw_theme = ObinotDiagramTheme {
+            background: theme.background.as_ptr() as *const c_char,
+            surface: theme.surface.as_ptr() as *const c_char,
+            text: theme.text.as_ptr() as *const c_char,
+            muted_text: theme.muted_text.as_ptr() as *const c_char,
+            border: theme.border.as_ptr() as *const c_char,
+            accent: theme.accent.as_ptr() as *const c_char,
+            font_family: theme.font_family.as_ptr() as *const c_char,
+            font_size: theme.font_size,
+            dark: theme.dark,
+        };
+        let ptr = obinot_render_mermaid(code.as_ptr(), &raw_theme);
+        assert!(!ptr.is_null(), "C ABI should return an SVG pointer");
+        let svg = unsafe { std::ffi::CStr::from_ptr(ptr) }
+            .to_str()
+            .unwrap()
+            .to_string();
+        obinot_free_string(ptr);
+        assert!(
+            !svg.contains("<text"),
+            "text must be converted to paths for iOS Skia rendering"
+        );
+        assert!(svg.contains("<path"), "flattened svg must contain paths");
+        assert!(svg.trim_start().starts_with("<svg"));
     }
 }

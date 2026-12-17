@@ -55,8 +55,8 @@ jobs:
       - name: Build Rust diagram static libraries (iOS)
         working-directory: rust/obinot-diagrams
         run: |
-          cargo build --release --locked --target aarch64-apple-ios
-          cargo build --release --locked --target aarch64-apple-ios-sim
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios-sim
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5

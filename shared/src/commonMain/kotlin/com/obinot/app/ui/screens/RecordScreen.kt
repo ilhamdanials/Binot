@@ -62,6 +62,8 @@ import com.obinot.app.platform.rememberDocumentPicker
 import com.obinot.app.platform.rememberFileDropImporter
 import com.obinot.app.platform.rememberIsLandscape
 import com.obinot.app.platform.rememberMicrophonePermission
+import com.obinot.app.platform.supportsCustomPickerSheet
+import com.obinot.app.platform.supportsLiveTranscript
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyOutlinedButton
@@ -141,6 +143,7 @@ fun RecordScreen(
     var easterEggAnswer by remember { mutableStateOf("") }
     var showLovePopup by remember { mutableStateOf(false) }
     var showAudioPicker by remember { mutableStateOf(false) }
+    val useCustomPickerSheet = useNativePicker && supportsCustomPickerSheet
     var showProfileDialog by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
     var isDragHovering by remember { mutableStateOf(false) }
@@ -188,8 +191,8 @@ fun RecordScreen(
     val importFailedAudioMsg = stringResource(Res.string.record_import_failed_audio)
     val displayLiveText = when {
         recognizedText.isNotEmpty() -> recognizedText
-        recordMode == 1 && liveTranscriptEnabled -> listeningText
-        recordMode == 1 && !liveTranscriptEnabled -> recordingForAiText
+        recordMode == 1 && liveTranscriptEnabled && supportsLiveTranscript -> listeningText
+        recordMode == 1 -> recordingForAiText
         else -> waitingVoiceText
     }
 
@@ -793,13 +796,13 @@ fun RecordScreen(
     }
 
     LaunchedEffect(showAudioPicker) {
-        if (showAudioPicker && !useNativePicker) {
+        if (showAudioPicker && !useCustomPickerSheet) {
             showAudioPicker = false
             audioPicker.launch { uri -> if (uri != null) importFromPicker(uri) }
         }
     }
 
-    if (showAudioPicker && useNativePicker) {
+    if (showAudioPicker && useCustomPickerSheet) {
         PlatformAudioFilePickerSheetHost(
             onDismiss = { showAudioPicker = false },
             onFileSelected = { uri ->

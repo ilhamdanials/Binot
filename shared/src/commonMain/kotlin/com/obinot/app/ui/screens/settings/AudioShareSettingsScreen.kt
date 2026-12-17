@@ -18,6 +18,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.obinot.app.platform.rememberNotificationPermissionRequester
+import com.obinot.app.platform.supportsBackgroundRecording
+import com.obinot.app.platform.supportsCustomPickerSheet
+import com.obinot.app.platform.supportsFastRecordMode
+import com.obinot.app.platform.supportsLiveTranscript
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyIconButton
@@ -64,15 +68,17 @@ fun AudioShareSettingsScreen(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
-                Spacer(modifier = Modifier.width(4.dp))
-                BouncyIconButton(onClick = { showInfoDialog = true }, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                if (supportsFastRecordMode) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    BouncyIconButton(onClick = { showInfoDialog = true }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
             ExpressiveToggleGroup(
-                selectedIndex = recordMode,
+                selectedIndex = if (supportsFastRecordMode) recordMode else 0,
                 onSelect = { newIndex ->
-                    if (recordMode != newIndex) {
+                    if (supportsFastRecordMode && recordMode != newIndex) {
                         if (isRecording) {
                             pendingModeSelection = newIndex
                             showWarningDialog = true
@@ -81,31 +87,43 @@ fun AudioShareSettingsScreen(
                         }
                     }
                 },
-                labels = listOf(
-                    stringResource(Res.string.settings_fast),
-                    stringResource(Res.string.settings_accurate)
-                ),
-                icons = listOf(Icons.Default.FlashOn, Icons.Default.GraphicEq),
+                labels = if (supportsFastRecordMode) {
+                    listOf(
+                        stringResource(Res.string.settings_fast),
+                        stringResource(Res.string.settings_accurate)
+                    )
+                } else {
+                    listOf(stringResource(Res.string.settings_accurate))
+                },
+                icons = if (supportsFastRecordMode) {
+                    listOf(Icons.Default.FlashOn, Icons.Default.GraphicEq)
+                } else {
+                    listOf(Icons.Default.GraphicEq)
+                },
                 modifier = Modifier.fillMaxWidth()
             )
-            SectionRowDivider()
-            SettingsSwitchRow(
-                title = stringResource(Res.string.settings_record_background),
-                description = stringResource(Res.string.settings_record_background_desc),
-                checked = backgroundRecordingEnabled,
-                onCheckedChange = { enabled ->
-                    viewModel.saveBackgroundRecording(enabled)
-                    if (enabled) requestNotificationPermission()
-                }
-            )
-            SectionRowDivider()
-            SettingsSwitchRow(
-                title = stringResource(Res.string.settings_live_transcript),
-                description = stringResource(Res.string.settings_live_transcript_desc),
-                checked = liveTranscriptEnabled,
-                onCheckedChange = { viewModel.saveLiveTranscript(it) },
-                badge = FeatureBadge.ALPHA
-            )
+            if (supportsBackgroundRecording) {
+                SectionRowDivider()
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_record_background),
+                    description = stringResource(Res.string.settings_record_background_desc),
+                    checked = backgroundRecordingEnabled,
+                    onCheckedChange = { enabled ->
+                        viewModel.saveBackgroundRecording(enabled)
+                        if (enabled) requestNotificationPermission()
+                    }
+                )
+            }
+            if (supportsLiveTranscript) {
+                SectionRowDivider()
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_live_transcript),
+                    description = stringResource(Res.string.settings_live_transcript_desc),
+                    checked = liveTranscriptEnabled,
+                    onCheckedChange = { viewModel.saveLiveTranscript(it) },
+                    badge = FeatureBadge.ALPHA
+                )
+            }
         }
 
 
@@ -138,17 +156,19 @@ fun AudioShareSettingsScreen(
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
-            SectionRowDivider()
-            SettingsSwitchRow(
-                title = stringResource(Res.string.settings_native_picker),
-                description = stringResource(Res.string.settings_native_picker_desc),
-                checked = nativePickerEnabled,
-                onCheckedChange = { viewModel.saveNativePicker(it) }
-            )
+            if (supportsCustomPickerSheet) {
+                SectionRowDivider()
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_native_picker),
+                    description = stringResource(Res.string.settings_native_picker_desc),
+                    checked = nativePickerEnabled,
+                    onCheckedChange = { viewModel.saveNativePicker(it) }
+                )
+            }
         }
     }
 
-    if (showInfoDialog) {
+    if (showInfoDialog && supportsFastRecordMode) {
         AlertDialog(
             onDismissRequest = { showInfoDialog = false },
             title = { Text(stringResource(Res.string.mode_info_title)) },

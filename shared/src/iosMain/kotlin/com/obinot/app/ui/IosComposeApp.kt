@@ -37,6 +37,9 @@ import com.obinot.app.ui.components.FloatingPillNavBar
 import com.obinot.app.ui.components.LocalBlurEnabled
 import com.obinot.app.ui.components.LocalBottomBarInset
 import com.obinot.app.ui.components.LocalFrostedBackdrop
+import com.obinot.app.ui.components.frostedSource
+import com.obinot.app.ui.components.isLiveBlurSupported
+import com.obinot.app.ui.components.rememberFrostedBackdrop
 import com.obinot.app.ui.screens.HistoryScreen
 import com.obinot.app.ui.screens.OnboardingScreen
 import com.obinot.app.ui.screens.RecordScreen
@@ -92,11 +95,13 @@ fun IosComposeApp() {
     } else {
         ColorStyle.TONAL_SPOT
     }
+    val useFrostedBar = blurEnabled && isLiveBlurSupported
+    val frostedBackdrop = rememberFrostedBackdrop()
 
     PlatformBinotTheme(themeMode = storedThemeMode, colorStyle = colorStyle) {
         CompositionLocalProvider(
             LocalBlurEnabled provides blurEnabled,
-            LocalFrostedBackdrop provides null
+            LocalFrostedBackdrop provides (if (useFrostedBar) frostedBackdrop else null)
         ) {
             IosGate(settingsViewModel)
         }
@@ -130,6 +135,7 @@ private fun IosNavigationHost(
 ) {
     val container = sharedIosContainer
     val platformContext = rememberPlatformContext()
+    val frostedBackdrop = LocalFrostedBackdrop.current
 
     val historyViewModel = remember {
         HistoryViewModel(container.noteRepository, container.labelRepository)
@@ -212,6 +218,14 @@ private fun IosNavigationHost(
         CompositionLocalProvider(
             LocalBottomBarInset provides (if (showBottomBar) innerPadding.calculateBottomPadding() else 0.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (frostedBackdrop != null) Modifier.frostedSource(frostedBackdrop)
+                        else Modifier
+                    )
+            ) {
             SharedTransitionLayout {
                 AnimatedContent(
                     targetState = currentScreen,
@@ -348,6 +362,7 @@ private fun IosNavigationHost(
                         )
                     }
                 }
+            }
             }
         }
     }
