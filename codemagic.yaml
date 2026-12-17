@@ -191,6 +191,34 @@ workflows:
             COMPILER_INDEX_STORE_ENABLE=NO \
             build
           ls -d iosApp/build/Build/Products/Debug-iphonesimulator/Obinot.app
+
+      - name: Smoke launch simulator app (diagnostic)
+        script: |
+          set +e
+          APP="iosApp/build/Build/Products/Debug-iphonesimulator/Obinot.app"
+          mkdir -p iosApp/build/smoke
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/')
+          echo "Simulator UDID: $UDID"
+          xcrun simctl boot "$UDID" 2>&1 || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl spawn "$UDID" defaults write com.obinot.app "obinot.onboarding_done" -bool YES
+          ( xcrun simctl launch --console-pty "$UDID" com.obinot.app -obinot.onboarding_done YES > iosApp/build/smoke/console.log 2>&1 ) &
+          LPID=$!
+          sleep 15
+          kill $LPID 2>/dev/null || true
+          echo "===== CONSOLE ====="
+          cat iosApp/build/smoke/console.log || true
+          echo "===== CRASH REPORTS ====="
+          for d in "$HOME/Library/Logs/DiagnosticReports" "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Logs/CrashReporter"; do
+            find "$d" -maxdepth 2 -name 'Obinot*' -mmin -10 2>/dev/null | while read -r f; do
+              echo "--- $f"
+              head -250 "$f"
+            done
+          done
+          echo "===== SIMCTL LOG ====="
+          xcrun simctl spawn "$UDID" log show --last 40s --style compact --predicate 'process == "Obinot"' 2>/dev/null | tail -120
+          xcrun simctl shutdown "$UDID" 2>/dev/null || true
     artifacts:
       - iosApp/build/Build/Products/Debug-iphonesimulator/Obinot.app
 
