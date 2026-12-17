@@ -100,7 +100,7 @@ unsafe fn c_string_or(ptr: *const c_char, fallback: &str) -> String {
 
 /// Renders a Mermaid diagram and returns a newly allocated UTF-8 SVG string,
 /// or NULL on error. Free the result with [`obinot_free_string`].
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obinot_render_mermaid(
     code: *const c_char,
     theme: *const ObinotDiagramTheme,
@@ -145,7 +145,7 @@ pub extern "C" fn obinot_render_mermaid(
 }
 
 /// Frees a string previously returned by [`obinot_render_mermaid`].
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obinot_free_string(ptr: *mut c_char) {
     if ptr.is_null() {
         return;

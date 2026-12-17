@@ -1,19 +1,19 @@
 # Codemagic CI — iOS unsigned IPA (AltStore/SideStore/sideload) + simulator .app
 # for Codemagic App Preview (Quick Launch in the browser).
 #
-# Machines: `mac_mini_m4` is pay-as-you-go only ($0.114/min, no free minutes);
-# `mac_mini_m2` is the one covered by the 250 free minutes/month on personal
-# accounts. Switch the line below to `mac_mini_m2` if you want to use free min.
+# Machines: all workflows use `mac_mini_m2`, which is covered by the 250 free
+# minutes/month on personal accounts (M4 is pay-as-you-go only, ~$0.114/min).
 # App Preview itself is a Teams feature (100 free trial min on Pay as you go,
 # then $0.095/min); the Quick Launch button only appears for a simulator .app.
 #
 # Connect the repo in codemagic.io, choose this file as the configuration, and
-# run the `ios-unsigned` workflow (manually or on push to `dev`).
+# run the required workflow manually (GitHub Actions `ios-dev.yml` is disabled
+# on purpose because the free macOS queue is too long).
 
 workflows:
   ios-unsigned:
     name: Obinot iOS (unsigned IPA)
-    instance_type: mac_mini_m4
+    instance_type: mac_mini_m2
     max_build_duration: 90
     environment:
       xcode: latest
@@ -116,7 +116,7 @@ workflows:
     name: Obinot iOS (Simulator / App Preview)
     # Only builds the simulator .app used by Codemagic App Preview (Quick
     # Launch in the browser; App Preview is a Teams feature).
-    instance_type: mac_mini_m4
+    instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
       xcode: latest
@@ -196,10 +196,9 @@ workflows:
 
   android-apk:
     name: Obinot Android (APK)
-    # During the 14-day trial we run this on the M4 to compare speed. For real
-    # use Android does not need macOS: switch to `linux_x2` ($0.045/min; free
-    # Linux minutes for personal accounts arrive early 2027 per Codemagic).
-    instance_type: mac_mini_m4
+    # Uses the free-tier M2 minutes; Android could later move to `linux_x2`
+    # ($0.045/min) since it does not need macOS or Xcode.
+    instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
       java: 21

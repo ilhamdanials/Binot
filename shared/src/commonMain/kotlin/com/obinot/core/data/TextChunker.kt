@@ -2,6 +2,8 @@ package com.obinot.core.data
 
 import kotlin.math.ln
 
+private val TOKEN_SPLIT_REGEX = Regex("[^\\p{L}\\p{N}]+")
+
 /**
  * Chunking de texto + ranking BM25 en Kotlin.
  *
@@ -157,6 +159,6 @@ object TextChunker {
 
     private fun tokenize(text: String): List<String> =
         text.lowercase()
-            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .split(TOKEN_SPLIT_REGEX)
             .filter { it.isNotBlank() }
 }

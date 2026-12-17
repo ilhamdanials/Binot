@@ -42,13 +42,17 @@ Se genera una copia por cada pata del matrix (`macos-latest`, `macos-15`, `macos
 que termine primero.
 
 ### Plan B: Codemagic (`codemagic.yaml`)
-Con el repositorio conectado en codemagic.io, el workflow `ios-unsigned` (Mac mini M4,
-o `mac_mini_m2` para usar las 250 min/mes gratis del plan personal) genera el mismo IPA sin
+Con el repositorio conectado en codemagic.io, el workflow `ios-unsigned` (Mac mini M2,
+cubierto por las 250 min/mes gratis del plan personal) genera el mismo IPA sin
 firmar. **No ejecuta tests a propósito**: esos minutos son de pago/limitados, mientras que
 GitHub Actions es gratis en repos públicos y ya corre `:shared:iosSimulatorArm64Test` y
 `cargo test`. Sí construye las librerías estáticas de Rust para iOS antes de Xcode (igual que
 `ios-dev.yml`) para que el render de Mermaid quede enlazado. El workflow `ios-simulator`
 produce el `.app` de simulador para App Preview.
+
+> Nota: el workflow `ios-dev.yml` de GitHub Actions está deshabilitado manualmente porque la
+> cola de runners macOS gratuitos es demasiado larga; por eso los builds iOS se lanzan a mano
+> en Codemagic (los tres workflows usan `mac_mini_m2` para aprovechar las 250 min/mes gratis).
 
 ## Release firmada y TestFlight
 

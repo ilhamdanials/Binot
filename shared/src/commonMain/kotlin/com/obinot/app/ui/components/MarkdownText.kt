@@ -181,6 +181,8 @@ private data class InlineSegment(
 private val INLINE_MATH_PATTERN = Regex("""\\\(([^)\n]+?)\\\)|\\\[([^\]\n]+?)\\\]|\$\$([^$\n]+?)\$\$|(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)""")
 private val HORIZONTAL_RULE_REGEX = Regex("^(---|\\*\\*\\*|___)$")
 private val NUMBERED_LIST_REGEX = Regex("^[0-9]+\\.\\s.*")
+private val TABLE_SEPARATOR_REGEX = Regex("\\|[-:]+(\\|[-:]+)+\\|")
+private val INLINE_MARKUP_REGEX = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_|`([^`]+)`")
 
 private fun splitInlineMathSegments(line: String): List<InlineSegment> {
     val pattern = INLINE_MATH_PATTERN
@@ -411,7 +413,7 @@ private fun parseMarkdownItems(lines: List<String>): List<MarkdownItem> {
             }
             val rows = tableLines
                 .filterIndexed { idx, l ->
-                    !(idx == 1 && l.replace(" ", "").matches(Regex("\\|[-:]+(\\|[-:]+)+\\|")))
+                    !(idx == 1 && l.replace(" ", "").matches(TABLE_SEPARATOR_REGEX))
                 }
                 .map { row ->
                     row.removePrefix("|").removeSuffix("|").split("|").map { it.trim() }
@@ -973,7 +975,7 @@ fun BasicMarkdownLine(
         searchHighlightBg, searchHighlightText
     ) {
         buildAnnotatedString {
-            val pattern = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_|`([^`]+)`")
+            val pattern = INLINE_MARKUP_REGEX
             var currentIndex = 0
             val matches = pattern.findAll(text)
 
@@ -1205,7 +1207,7 @@ private fun InlineMathMarkdownLine(
             segments.forEachIndexed { idx, seg ->
                 when (seg.kind) {
                     InlineSegmentKind.TEXT -> {
-                        val pattern = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_|`([^`]+)`")
+                        val pattern = INLINE_MARKUP_REGEX
                         var currentIndex = 0
                         val matches = pattern.findAll(seg.text)
                         for (match in matches) {
