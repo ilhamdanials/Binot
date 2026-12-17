@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.Obinot" parent="Theme.AppCompat.DayNight.NoActionBar" />
+
+    <!-- Splash theme. Se aplica al arrancar la Activity y se reemplaza
+         automáticamente por Theme.Obinot en cuanto el primer frame de
+         Compose está listo.
+
+         - windowSplashScreenAnimatedIcon apunta a un PNG en drawable-nodpi,
+           así no se reescala por densidad y no se pixela.
+         - windowSplashScreenIconBackgroundColor dibuja un círculo oscuro
+           (el color de fondo del nuevo logo) detrás del ícono. -->
+    <style name="Theme.Obinot.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.Obinot</item>
+    </style>
+</resources>

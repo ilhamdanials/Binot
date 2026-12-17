@@ -1,0 +1,139 @@
+name: iOS dev
+
+on:
+  push:
+    branches:
+      - 'dev'
+    paths-ignore:
+      - 'docs/**'
+      - 'store-assets/**'
+      - 'README.md'
+  pull_request:
+    branches:
+      - 'dev'
+    paths-ignore:
+      - 'docs/**'
+      - 'store-assets/**'
+      - 'README.md'
+  workflow_dispatch:
+
+concurrency:
+  group: ios-dev-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build iOS Simulator app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # All live standard Apple Silicon macOS labels (macOS 14 was retired 2026-11-02).
+        # Intel labels are intentionally excluded: Compose Multiplatform 1.13 has no
+        # iosX64 artifacts and x64 hosts cannot run iosSimulatorArm64Test.
+        # Legs run in parallel: whichever runner is available first starts building.
+        os: [macos-latest, macos-15, macos-26]
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+
+      - name: Set up Rust (iOS targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          # arm64 only: Compose Multiplatform 1.13 has no iosX64 artifacts.
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/obinot-diagrams -> target
+
+      - name: Run Rust diagram tests
+        working-directory: rust/obinot-diagrams
+        run: cargo test --locked
+
+      - name: Build Rust diagram static libraries (iOS)
+        working-directory: rust/obinot-diagrams
+        run: |
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios-sim
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.7.1'
+
+      - name: Run shared iOS unit tests
+        run: gradle :shared:iosSimulatorArm64Test --no-daemon
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: iosApp
+        run: xcodegen generate
+
+      - name: Build iOS Simulator app
+        run: |
+          # arm64 only: :shared has no iosX64 target (CMP 1.13 has no ios_x64
+          # artifacts) and a generic simulator destination would request both.
+          xcodebuild \
+            -project iosApp/Obinot.xcodeproj \
+            -scheme Obinot \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath iosApp/build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES \
+            EXCLUDED_ARCHS=x86_64 \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Upload simulator app
+        uses: actions/upload-artifact@v7
+        with:
+          name: obinot-ios-simulator-${{ matrix.os }}
+          path: iosApp/build/Build/Products/Debug-iphonesimulator/Obinot.app
+          retention-days: 7
+
+      # Unsigned device build: installable with AltStore/SideStore/anything that
+      # sideloads (the user re-signs locally with their own free Apple ID).
+      - name: Build unsigned device app
+        run: |
+          xcodebuild \
+            -project iosApp/Obinot.xcodeproj \
+            -scheme Obinot \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath iosApp/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="iosApp/build/Build/Products/Release-iphoneos/Obinot.app"
+          test -d "$APP_PATH"
+          rm -rf iosApp/build/ipa
+          mkdir -p iosApp/build/ipa/Payload
+          cp -R "$APP_PATH" iosApp/build/ipa/Payload/
+          cd iosApp/build/ipa
+          zip -qry "../Obinot-unsigned.ipa" Payload
+          ls -lh ../Obinot-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: obinot-unsigned-ipa-${{ matrix.os }}
+          path: iosApp/build/Obinot-unsigned.ipa
+          retention-days: 30

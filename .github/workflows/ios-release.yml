@@ -1,0 +1,182 @@
+name: iOS release (TestFlight)
+
+# Manual only: unsigned iOS releases are built in Codemagic (mac_mini_m2) and
+# attached to the GitHub Release by release.yml. Tags intentionally do not
+# trigger this workflow to avoid long GitHub macOS runner queues.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Archive, sign and upload to TestFlight
+    runs-on: macos-15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+
+      - name: Check signing secrets
+        id: signing
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_CERT_P12_BASE64: ${{ secrets.IOS_CERT_P12_BASE64 }}
+          IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_PROFILE_SPECIFIER: ${{ secrets.IOS_PROFILE_SPECIFIER }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: |
+          if [ -n "$APPLE_TEAM_ID" ] && [ -n "$IOS_CERT_P12_BASE64" ] && [ -n "$IOS_CERT_PASSWORD" ] \
+            && [ -n "$IOS_PROVISIONING_PROFILE_BASE64" ] && [ -n "$IOS_PROFILE_SPECIFIER" ] \
+            && [ -n "$APP_STORE_CONNECT_KEY_ID" ] && [ -n "$APP_STORE_CONNECT_ISSUER_ID" ] \
+            && [ -n "$APP_STORE_CONNECT_PRIVATE_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::iOS release skipped: Apple signing secrets are not configured. See docs/IOS_RELEASE.md."
+            {
+              echo "### iOS release skipped"
+              echo "Apple signing secrets are not configured, so no IPA was archived/uploaded."
+              echo "See \`docs/IOS_RELEASE.md\` for the required secrets and the App Store Connect setup."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Set up Rust (iOS targets)
+        if: steps.signing.outputs.enabled == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          # arm64 only: Compose Multiplatform 1.13 has no iosX64 artifacts.
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - name: Rust cache
+        if: steps.signing.outputs.enabled == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/obinot-diagrams -> target
+
+      - name: Run Rust diagram tests
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: rust/obinot-diagrams
+        run: cargo test --locked
+
+      - name: Build Rust diagram static libraries (iOS)
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: rust/obinot-diagrams
+        run: |
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios-sim
+
+      - name: Set up JDK 21
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        if: steps.signing.outputs.enabled == 'true'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.7.1'
+
+      - name: Install XcodeGen
+        if: steps.signing.outputs.enabled == 'true'
+        run: brew install xcodegen
+
+      - name: Install signing assets
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          IOS_CERT_P12_BASE64: ${{ secrets.IOS_CERT_P12_BASE64 }}
+          IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_PROFILE_UUID: ${{ secrets.IOS_PROFILE_UUID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: |
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "KEYCHAIN_PASSWORD=$KEYCHAIN_PASSWORD" >> "$GITHUB_ENV"
+          echo "$IOS_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security import "$RUNNER_TEMP/dist.p12" -k build.keychain -P "$IOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" build.keychain
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          PROFILE_UUID="${IOS_PROFILE_UUID:-com.obinot.app}"
+          echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          echo "$APP_STORE_CONNECT_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
+
+      - name: Run shared iOS tests
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          if [ -x "./gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            ./gradlew :shared:iosSimulatorArm64Test --no-daemon
+          else
+            gradle :shared:iosSimulatorArm64Test --no-daemon
+          fi
+
+      - name: Generate Xcode project
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: iosApp
+        run: xcodegen generate
+
+      - name: Archive app
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_PROFILE_SPECIFIER: ${{ secrets.IOS_PROFILE_SPECIFIER }}
+        run: |
+          xcodebuild \
+            -project iosApp/Obinot.xcodeproj \
+            -scheme Obinot \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath iosApp/build \
+            -archivePath iosApp/build/Obinot.xcarchive \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="iPhone Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$IOS_PROFILE_SPECIFIER" \
+            archive
+
+      - name: Export and upload to App Store Connect
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_PROFILE_SPECIFIER: ${{ secrets.IOS_PROFILE_SPECIFIER }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          cat > iosApp/build/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>com.obinot.app</key>
+              <string>${IOS_PROFILE_SPECIFIER}</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild \
+            -exportArchive \
+            -archivePath iosApp/build/Obinot.xcarchive \
+            -exportPath iosApp/build/export \
+            -exportOptionsPlist iosApp/build/ExportOptions.plist \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8" \
+            -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
+

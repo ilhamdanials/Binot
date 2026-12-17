@@ -1,0 +1,707 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Obinot</string>
+
+    <!-- ============================================================ -->
+    <!-- Recording modes (legacy)                                      -->
+    <!-- ============================================================ -->
+
+    <string name="recording_mode_title">Recording Mode</string>
+    <string name="mode_fast">Fast (Google)</string>
+    <string name="mode_accurate">Accurate (Gemini)</string>
+    <string name="mode_info_title">Recording Modes</string>
+    <string name="mode_info_desc">Fast (Google):\nFaster, battery efficient, moderate accuracy. Real-time transcription.\n\nAccurate (Gemini):\nHigher accuracy, requires internet. Transcription processes later when you open the note. Live transcription is disabled.</string>
+    <string name="direct_record_live_text">Direct recording mode is active.\nLive transcription is disabled.</string>
+    <string name="pending_transcription_text">Pending Transcription</string>
+
+    <!-- ============================================================ -->
+    <!-- Common                                                        -->
+    <!-- ============================================================ -->
+
+    <string name="common_cancel">Cancel</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_back">Back</string>
+    <string name="common_restore">Restore</string>
+    <string name="common_search">Search</string>
+    <string name="common_undo">Undo</string>
+    <string name="common_options_cd">Options</string>
+    <string name="common_selected_cd">Selected</string>
+
+    <!-- ============================================================ -->
+    <!-- Trash screen                                                  -->
+    <!-- ============================================================ -->
+
+    <string name="trash_title">Trash</string>
+    <string name="trash_selected_count">%1$d Selected</string>
+    <string name="trash_empty_title">Trash is empty</string>
+    <string name="trash_empty_subtitle">Deleted notes will appear here. You can restore them or delete them permanently.</string>
+    <string name="trash_hero_one">1 note in trash</string>
+    <string name="trash_hero_many">%1$d notes in trash</string>
+    <string name="trash_empty_button">Empty Trash</string>
+    <string name="trash_empty_dialog_title">Empty Trash?</string>
+    <string name="trash_empty_dialog_body">All notes in the trash will be permanently deleted. This action cannot be undone.</string>
+    <string name="trash_empty_dialog_confirm">Empty</string>
+    <string name="trash_delete_dialog_title">Delete Permanently?</string>
+    <string name="trash_delete_dialog_body">Selected notes will be permanently deleted. This action cannot be undone.</string>
+    <string name="trash_delete_forever_cd">Delete Permanently</string>
+    <string name="trash_empty_note">Empty Note</string>
+
+    <!-- ============================================================ -->
+    <!-- File picker                                                   -->
+    <!-- ============================================================ -->
+
+    <string name="picker_title">Import to Obinot</string>
+    <string name="picker_tab_audio">Audio</string>
+    <string name="picker_tab_notes">.binot Notes</string>
+    <string name="picker_browse_files">Browse files</string>
+    <string name="picker_permission_message">Obinot needs permission to read files on this device.</string>
+    <string name="picker_grant_access">Grant access</string>
+    <string name="picker_no_audio">No audio files found.</string>
+    <string name="picker_no_notes">No notes here. Only files exported by Obinot show up automatically — use Browse files for the rest.</string>
+    <string name="picker_load_more">Load more</string>
+    <string name="picker_binot_permission_aviso">To see your .binot and .zip files, Obinot needs storage permission.</string>
+    <string name="picker_binot_permission_continue">Continue</string>
+
+    <string name="sort_newest">Newest</string>
+    <string name="sort_oldest">Oldest</string>
+    <string name="sort_modified">Last modified</string>
+    <string name="sort_created">Date created</string>
+    <string name="sort_name_asc">Name (A-Z)</string>
+    <string name="sort_name_desc">Name (Z-A)</string>
+    <string name="sort_longest">Longest</string>
+    <string name="sort_shortest">Shortest</string>
+    <string name="sort_largest">Largest</string>
+    <string name="sort_smallest">Smallest</string>
+
+    <!-- ============================================================ -->
+    <!-- Record screen                                                 -->
+    <!-- ============================================================ -->
+
+
+
+
+
+
+
+
+    <string name="record_guest">Guest</string>
+    <string name="record_listening">Listening… (audio is being saved for AI analysis)</string>
+    <string name="record_recording_for_ai">Recording audio… it will be transcribed by AI when you open the note.</string>
+    <string name="record_waiting_voice">Waiting for voice input…</string>
+    <string name="record_live_transcription">Live Transcription</string>
+    <string name="record_record_button">Record</string>
+    <string name="record_pause_cd">Pause</string>
+    <string name="record_resume_cd">Resume</string>
+    <string name="record_record_cd">Record</string>
+    <string name="record_stop_cd">Stop</string>
+    <string name="record_import_audio_cd">Import audio</string>
+    <string name="record_importing">Importing…</string>
+    <string name="record_drop_to_import">Drop to import</string>
+    <string name="record_drop_subtitle">Audio files or .binot backups</string>
+    <string name="record_note_saved">Note saved</string>
+    <string name="record_no_text_to_save">No text to save</string>
+    <string name="record_import_failed_audio">Failed to import audio file.</string>
+    <string name="record_imported_multiple">Imported %1$d files!</string>
+    <string name="record_imported_success">Imported successfully!</string>
+    <string name="record_imported_none">Failed to import any files. Ensure format is supported.</string>
+    <string name="record_imported_partial">Imported %1$d, failed %2$d.</string>
+
+    <string name="record_egg_question_title">✨ Secret Question</string>
+    <string name="record_egg_question_body">Who\'s the developer\'s best friend?</string>
+    <string name="record_egg_answer_hint">Your answer…</string>
+    <string name="record_egg_submit">Submit</string>
+    <string name="record_egg_poem_title">For Smarky</string>
+    <string name="record_egg_poem">In every line of code I write,\nin every bug I fix at night —\nyou\'re right there, curled up by my side.\nYou are my favorite feature,\nmy most loyal companion.\n\nForever yours,\nYour human 🐾</string>
+    <string name="record_egg_signature">🐕 With all the love in the codebase 🐕</string>
+    <string name="record_egg_close">✨ Close</string>
+
+    <!-- ============================================================ -->
+    <!-- Onboarding                                                    -->
+    <!-- ============================================================ -->
+
+    <string name="onboarding_welcome_title">Welcome to Obinot.</string>
+    <string name="onboarding_welcome_body">Speak naturally. Let AI structure your notes.</string>
+    <string name="onboarding_name_title">Let\'s get acquainted.</string>
+    <string name="onboarding_name_question">What should we call you?</string>
+    <string name="onboarding_name_hint">Enter your name</string>
+    <string name="onboarding_personalize_title">Tailor your experience.</string>
+    <string name="onboarding_personalize_body">How should Obinot process your voice by default?</string>
+    <string name="onboarding_task_label">Processing Task</string>
+    <string name="onboarding_task_tidy">Tidy Up</string>
+    <string name="onboarding_task_summary">Summary</string>
+    <string name="onboarding_task_analyze">Analyze</string>
+    <string name="onboarding_format_label">Output Format</string>
+    <string name="onboarding_format_paragraphs">Paragraphs</string>
+    <string name="onboarding_format_bullets">Bullets</string>
+    <string name="onboarding_provider_title">Connect the brain.</string>
+    <string name="onboarding_provider_body">Pick an AI provider. All have free tiers.</string>
+    <string name="onboarding_provider_gemini">Gemini</string>
+    <string name="onboarding_provider_groq">Groq</string>
+    <string name="onboarding_provider_dynamic">Dynamic</string>
+    <string name="onboarding_provider_groq_hint">Recommended for its blazing fast speed.</string>
+    <string name="onboarding_provider_gemini_hint">Best for very long audio recordings.</string>
+    <string name="onboarding_provider_dynamic_hint">Multiple providers working together. Add more keys later from Settings.</string>
+    <string name="onboarding_get_api_key">Get Free API Key</string>
+    <string name="onboarding_api_key_hint">Paste your API Key here</string>
+    <string name="onboarding_last_thing_title">One last thing.</string>
+    <string name="onboarding_last_thing_body">Obinot can shrink long recordings to fit API limits.</string>
+    <string name="onboarding_ai_language_title">Talk to me your way.</string>
+    <string name="onboarding_ai_language_body">AI will respond in this language. Leave it on device language to match your system automatically.</string>
+    <string name="onboarding_blur_toggle_title">Choose your vibe.</string>
+    <string name="onboarding_blur_toggle_body">Obinot uses live frosted glass on bars and menus. It looks amazing, but on older phones it can drain battery. Turn it off for speed.</string>
+    <string name="onboarding_blur_toggle_hint">You can change this anytime in Settings → Appearance.</string>
+    <string name="onboarding_final_title">Welcome to Obinot.</string>
+    <string name="onboarding_final_slogan">Speak. We do the rest.</string>
+    <string name="onboarding_final_cta">Get started</string>
+    <string name="onboarding_compression_label">Auto Compression</string>
+    <string name="onboarding_compression_off">Off</string>
+    <string name="onboarding_compression_balanced">Balanced</string>
+    <string name="onboarding_compression_max">Max</string>
+    <string name="onboarding_compression_off_desc">No compression. Files over 25 MB fail on Groq.</string>
+    <string name="onboarding_compression_balanced_desc">Best quality, just under the limit. Recommended.</string>
+    <string name="onboarding_compression_max_desc">Smaller files. Great for voice, best for slow connections.</string>
+    <string name="onboarding_connecting">Connecting to %1$s…</string>
+    <string name="onboarding_verifying">Verifying your access key. This will only take a moment.</string>
+    <string name="onboarding_connected_title">Connection Established</string>
+    <string name="onboarding_connected_body">Your API key is active. The AI engine is ready.</string>
+    <string name="onboarding_start_workspace">Start Workspace</string>
+    <string name="onboarding_failed_title">Connection Failed</string>
+    <string name="onboarding_review_key">Review API Key</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_verify_key">Verify Key</string>
+
+    <string name="onboarding_error_400_gemini">Invalid API Key. Google rejected it.</string>
+    <string name="onboarding_error_400_groq">Server rejected the test. Check your key.</string>
+    <string name="onboarding_error_401">The key is invalid or unauthorized.</string>
+    <string name="onboarding_error_403">Access denied. Your key might be restricted by the provider.</string>
+    <string name="onboarding_error_429">Rate limit exceeded. The provider\'s server is busy.</string>
+    <string name="onboarding_error_server_code">Server rejected the test (Code: %1$d). Check your key.</string>
+    <string name="onboarding_error_network">Network error. We couldn\'t reach the server.</string>
+    <string name="onboarding_error_unexpected">Unexpected error: %1$s</string>
+
+    <string name="onboarding_no_key_title">No API Key</string>
+    <string name="onboarding_no_key_body">You can continue without an API key and add one later. AI won\'t work until then, but recording and reading notes will.</string>
+    <string name="onboarding_start_workspace_no_key">Continue without AI</string>
+
+    <!-- ============================================================ -->
+    <!-- History screen                                                -->
+    <!-- ============================================================ -->
+
+    <string name="history_sort_by">Sort By</string>
+    <string name="history_sort_alpha">A–Z</string>
+    <string name="history_labels_header">Labels</string>
+    <string name="history_labels_delete_cd">Delete Selected Labels</string>
+    <string name="history_labels_multiselect_cd">Toggle Multi-Select</string>
+    <string name="history_all_notes">All Notes</string>
+    <string name="history_label_edit_cd">Edit label and color</string>
+    <string name="history_create_label">Create New Label</string>
+    <string name="history_selected_count">%1$d Selected</string>
+    <string name="history_search_placeholder">Search notes…</string>
+    <string name="history_toggle_view_cd">Toggle View Mode</string>
+    <string name="history_no_results_title">No results</string>
+    <string name="history_no_results_subtitle">Try a different search term or clear the filters.</string>
+    <string name="history_empty_title">No notes yet</string>
+    <string name="history_empty_subtitle">Start recording or import audio to see your notes here.</string>
+    <string name="history_drawer_title">Your Library</string>
+    <string name="history_drawer_subtitle">Sort, filter and organize your notes.</string>
+    <string name="history_section_pinned">Pinned</string>
+    <string name="history_section_collection">Collection</string>
+    <string name="history_fab_import">Import File</string>
+    <string name="history_drop_to_import">Drop audio to import</string>
+    <string name="history_drop_subtitle">Audio files or .binot backups</string>
+    <string name="history_label_name">Label Name</string>
+    <string name="history_label_color">Color</string>
+    <string name="history_create">Create</string>
+    <string name="history_edit_label">Edit Label</string>
+    <string name="history_delete_label">Delete Label</string>
+    <string name="history_save">Save</string>
+    <string name="history_delete_labels_title">Delete Labels</string>
+    <string name="history_delete_labels_body">%1$d label(s) will be removed from all notes. This can\'t be undone.</string>
+    <string name="history_delete_notes_title">Delete Notes</string>
+    <string name="history_delete_notes_body">Are you sure you want to delete %1$d notes?</string>
+    <string name="history_waiting_ai">⏳ Waiting for AI transcription…</string>
+    <string name="history_menu_cd">Menu</string>
+    <string name="history_close_cd">Close</string>
+
+    <string name="select_all">Select All</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+    <string name="clone">Clone</string>
+    <string name="share">Share</string>
+
+    <!-- ============================================================ -->
+    <!-- Snackbars & sharing                                           -->
+    <!-- ============================================================ -->
+
+    <string name="snackbar_importing">Importing file…</string>
+    <string name="snackbar_import_failed">Failed to import file! Ensure the format is supported.</string>
+    <string name="snackbar_generating_binot">Generating .binot file…</string>
+    <string name="snackbar_generate_failed">Failed to generate file.</string>
+    <string name="snackbar_note_moved_to_trash">Note moved to Trash</string>
+    <string name="snackbar_name_saved">Name saved successfully!</string>
+    <string name="snackbar_gemini_saved">Gemini Configuration saved!</string>
+    <string name="snackbar_groq_saved">Groq Configuration saved!</string>
+    <string name="snackbar_dynamic_enabled">Dynamic mode enabled!</string>
+    <string name="snackbar_dynamic_needs_keys">Dynamic enabled, but Gemini and Groq keys are needed.</string>
+    <string name="share_chooser_title">Share .binot note via</string>
+    <string name="share_text_binot">Binot Note: %1$s</string>
+
+    <!-- ============================================================ -->
+    <!-- Update sheet                                                  -->
+    <!-- ============================================================ -->
+
+    <string name="update_available_title">New Update Available!</string>
+    <string name="update_version_ready">Version %1$s is ready to download.</string>
+    <string name="update_default_body">Performance improvements and new features.</string>
+    <string name="update_download_button">Download Update (APK)</string>
+    <string name="update_view_github">View on GitHub</string>
+    <string name="update_icon_cd">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_released_on">Released %1$s</string>
+    <string name="update_changelog_title">What’s new</string>
+
+    <!-- ============================================================ -->
+    <!-- Plurals                                                       -->
+    <!-- ============================================================ -->
+
+    <plurals name="notes_moved_to_trash">
+        <item quantity="one">1 note moved to Trash</item>
+        <item quantity="other">%1$d notes moved to Trash</item>
+    </plurals>
+
+    <plurals name="notes_restored">
+        <item quantity="one">1 note restored</item>
+        <item quantity="other">%1$d notes restored</item>
+    </plurals>
+
+    <plurals name="notes_permanently_deleted">
+        <item quantity="one">1 note permanently deleted</item>
+        <item quantity="other">%1$d notes permanently deleted</item>
+    </plurals>
+
+    <plurals name="history_results_count">
+        <item quantity="one">1 result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+
+    <!-- ============================================================ -->
+    <!-- Result screen                                                 -->
+    <!-- ============================================================ -->
+
+    <string name="result_title_placeholder">Tap to add title…</string>
+    <string name="result_cd_back">Back</string>
+    <string name="result_cd_undo">Undo</string>
+    <string name="result_cd_redo">Redo</string>
+    <string name="result_cd_options">Options</string>
+    <string name="result_edit">Edit</string>
+    <string name="result_process">Process</string>
+    <string name="result_processing">AI Engine is processing…</string>
+    <string name="result_error_api_title">API Limit Reached</string>
+    <string name="result_cd_play_pause">Play/Pause</string>
+    <string name="result_save_audio">Save Original Audio</string>
+    <string name="result_highlight_title">Highlight Note</string>
+    <string name="result_highlight_note">Your Note</string>
+    <string name="result_highlight_remove">Remove</string>
+    <string name="result_cancel_edit_title">Cancel editing?</string>
+    <string name="result_cancel_edit_body">You have unsaved changes. Are you sure you want to discard them?</string>
+    <string name="result_discard">Discard</string>
+    <string name="result_keep_editing">Keep editing</string>
+    <string name="result_overwrite_title">Overwrite &amp; Process?</string>
+    <string name="result_overwrite_body">Original raw text will be permanently overwritten and processed by the AI Engine. Continue?</string>
+    <string name="result_process_confirm">Process</string>
+    <string name="result_new_label_title">New Label</string>
+    <string name="result_create_assign">Create &amp; Assign</string>
+    <string name="result_replacing_audio">Replacing audio…</string>
+    <string name="result_replace_success">Audio replaced. Re-processing…</string>
+    <string name="result_replace_failed">Failed to replace audio.</string>
+    <string name="result_copied_clipboard">Copied to clipboard</string>
+    <string name="result_summary_removed">AI summary removed!</string>
+    <string name="result_text_copied">Text Copied!</string>
+    <string name="result_math_copied">Formula copied to clipboard</string>
+
+    <string name="result_tab_summary">Summary</string>
+    <string name="result_tab_transcript">Transcript</string>
+    <string name="result_meta_words">words</string>
+    <string name="result_meta_audio">Audio</string>
+    <string name="result_meta_phone">Phone</string>
+    <string name="result_section_ai">AI</string>
+
+    <string name="result_edit_summary">Edit Summary</string>
+    <string name="summary_editor_title">Edit summary</string>
+    <string name="summary_editor_preview">Preview</string>
+    <string name="summary_editor_edit">Edit</string>
+    <string name="summary_editor_save">Save</string>
+    <string name="summary_editor_placeholder">Write your note in Markdown…</string>
+    <string name="summary_editor_saved">Summary updated</string>
+
+    <string name="chat_title">Ask about this note</string>
+    <string name="chat_placeholder">Ask a question…</string>
+    <string name="chat_send_cd">Send</string>
+    <string name="chat_menu_item">Ask AI about this note</string>
+    <string name="chat_tooltip_title">Long press for quick access</string>
+    <string name="chat_tooltip_body">Long press the options button for a direct chat about this note. Tap for the normal menu.</string>
+    <string name="chat_tooltip_got_it">Got it</string>
+    <string name="chat_limit_reached">Message limit reached (40 per note). Clear the conversation to start fresh.</string>
+    <string name="chat_thinking">Thinking…</string>
+    <string name="chat_empty_state">Ask anything about this note. Your chat is saved with the note.</string>
+    <string name="chat_clear_cd">Clear conversation</string>
+    <string name="chat_clear_confirm_title">Clear conversation?</string>
+    <string name="chat_clear_confirm_body">All messages in this conversation will be deleted. The note itself is not affected.</string>
+    <string name="chat_clear_confirm_yes">Clear</string>
+
+    <string name="result_ai_explain_title">AI Explain</string>
+    <string name="result_ai_explain_empty">No explanation available.</string>
+    <string name="result_cd_ai_explain">AI Explain</string>
+
+    <string name="result_cd_highlight">Highlight</string>
+    <string name="result_cd_copy">Copy</string>
+    <string name="result_cd_select_all">Select All</string>
+
+    <string name="result_phone_banner_title">Phone transcription</string>
+    <string name="result_phone_banner_body">This is what your phone\'s built-in recognizer captured live. It\'s faster but less accurate than the AI engine. If you want a cleaner transcript, re-analyze the saved audio with AI.</string>
+    <string name="result_phone_banner_button">Re-analyze with AI</string>
+
+    <string name="result_section_labels">Labels</string>
+    <string name="note_emoji_add">Add emoji</string>
+    <string name="note_emoji_title">Note emoji</string>
+    <string name="note_emoji_hint">Type or pick an emoji</string>
+    <string name="note_emoji_hint_desc">Only the first emoji is saved.</string>
+    <string name="note_emoji_save">Save</string>
+    <string name="note_emoji_clear">Clear</string>
+    <string name="result_new_label_chip">New Label</string>
+    <string name="result_no_labels_hint">No labels yet. Create one to organize this note.</string>
+    <string name="result_section_find_format">Find &amp; Format</string>
+    <string name="result_find_placeholder">Find word in note…</string>
+    <string name="result_section_reading_font">Reading Font</string>
+    <string name="result_font_sans">Sans</string>
+    <string name="result_font_serif">Serif</string>
+    <string name="result_font_mono">Mono</string>
+    <string name="result_section_export_media">Export &amp; Media</string>
+    <string name="result_no_audio_info">No audio attached. You can add one from the button below, and Obinot will transcribe and process it.</string>
+    <string name="result_restore_original">Restore Original</string>
+    <string name="result_add_audio">Add Audio</string>
+    <string name="result_replace_audio">Replace Audio</string>
+    <string name="result_save_audio_button">Save Audio</string>
+    <string name="result_copy">Copy</string>
+    <string name="result_play">Play</string>
+    <string name="result_pause">Pause</string>
+    <string name="result_share_binot">Share .binot</string>
+    <string name="result_share_binot_saved">Saved to Documents and ready to share</string>
+    <string name="result_share_binot_not_saved">Ready to share (couldn\'t save to Documents)</string>
+    <string name="result_share_text">Obinot Note: %1$s</string>
+    <string name="result_share_chooser">Share .binot note via</string>
+
+    <string name="result_analyze_chip">Analyze</string>
+    <string name="result_export_markdown">Export as Markdown</string>
+    <string name="result_export_markdown_success">Markdown file ready</string>
+    <string name="result_export_markdown_failed">Failed to export Markdown</string>
+    <string name="result_share_text_markdown">Obinot Note (Markdown): %1$s</string>
+    <string name="result_share_markdown_chooser">Share Markdown file via</string>
+
+    <!-- ============================================================ -->
+    <!-- Settings screen                                               -->
+    <!-- ============================================================ -->
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_personalization">Personalization</string>
+    <string name="settings_your_name">Your Name</string>
+    <string name="settings_save_name">Save Name</string>
+
+    <string name="profile_title">Profile</string>
+    <string name="profile_photo">Profile photo</string>
+    <string name="profile_photo_hint">Tap the avatar to choose a local photo.</string>
+    <string name="profile_choose_photo">Choose photo</string>
+    <string name="profile_remove_photo">Remove photo</string>
+
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_subtitle">Theme, colors, language</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_auto">Auto</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_amoled">Amoled</string>
+
+    <string name="settings_color_palette">Color Palette</string>
+    <string name="settings_color_palette_desc">Changes the app\'s overall mood.</string>
+    <string name="settings_color_style">Style</string>
+
+    <string name="duo_migration_title">Meet Duo Mode</string>
+    <string name="duo_migration_subtitle">A calm black &amp; white look with color where it matters.</string>
+    <string name="duo_migration_current_theme">Current Theme</string>
+    <string name="duo_migration_duo_mode">Duo Mode</string>
+    <string name="duo_migration_points">• Clean white or deep black surfaces&#10;• Crisp typography and subtle borders&#10;• Note labels, logos and key accents stay colorful</string>
+    <string name="duo_migration_switch">Switch to Duo Mode</string>
+    <string name="duo_migration_keep">Keep Current Theme</string>
+
+    <string name="settings_app_language">App Language</string>
+    <string name="settings_app_language_desc">Interface language of the app.</string>
+    <string name="settings_language_device">Device language</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_spanish">Spanish</string>
+    <string name="settings_select_app_language">Select App Language</string>
+
+    <string name="language_name_english">English</string>
+    <string name="language_name_spanish">Spanish</string>
+    <string name="language_name_german">German</string>
+
+    <string name="settings_section_ia">AI Processing</string>
+    <string name="settings_ia_subtitle">Tasks, formats, output language</string>
+    <string name="settings_global_ai_prefs">Global AI Preferences</string>
+    <string name="settings_global_ai_prefs_desc">Used to auto-process notes.</string>
+    <string name="settings_output_language">Output Language</string>
+    <string name="settings_processing_task">Processing Task</string>
+    <string name="settings_output_format">Output Format</string>
+    <string name="settings_save_apply_all">Save &amp; Apply to All Notes</string>
+    <string name="settings_auto_process">Auto-process</string>
+    <string name="settings_auto_process_desc">Process notes with AI as soon as they\'re ready.</string>
+
+    <string name="settings_section_recording">Recording</string>
+    <string name="settings_recording_subtitle">Recording mode, compression, transcription</string>
+    <string name="settings_fast">Fast</string>
+    <string name="settings_accurate">Accurate</string>
+    <string name="settings_live_transcript">Live Text</string>
+    <string name="settings_live_transcript_desc">Live speech-to-text. Flaky on many devices.</string>
+    <string name="settings_record_background">Background Rec</string>
+    <string name="settings_record_background_desc">Keep recording with the screen off.</string>
+    <string name="settings_native_picker">Audio Browser</string>
+    <string name="settings_native_picker_desc">Browse audio inside Obinot.</string>
+    <string name="settings_auto_compression">Compression</string>
+    <string name="settings_auto_compression_desc">Shrinks audio to fit API size limits.</string>
+    <string name="settings_compression_off">Off</string>
+    <string name="settings_compression_balanced">Balanced</string>
+    <string name="settings_compression_max">Max</string>
+
+    <string name="settings_ai_configuration">AI Configuration</string>
+    <string name="settings_provider_gemini">Gemini</string>
+    <string name="settings_provider_groq">Groq</string>
+    <string name="settings_provider_dynamic">Dynamic</string>
+
+    <string name="settings_gemini_key_label">Gemini API Key</string>
+    <string name="settings_groq_key_label">Groq API Key</string>
+    <string name="settings_get_api_key_hint">Click here to get the API Key</string>
+    <string name="settings_save_key">Save Key</string>
+
+
+    <string name="settings_dynamic_gemini_status">Gemini API Key: %1$s</string>
+    <string name="settings_dynamic_groq_status">Groq API Key: %1$s</string>
+    <string name="settings_status_configured">✓ Configured</string>
+    <string name="settings_status_not_set">✗ Not set</string>
+    <string name="settings_status_optional">○ Optional</string>
+    <string name="settings_save_selection">Save Selection</string>
+
+
+    <string name="settings_advanced">Advanced</string>
+    <string name="settings_advanced_subtitle">Power-user options</string>
+    <string name="settings_advanced_rotation_title">API Key Rotation</string>
+    <string name="settings_advanced_rotation_desc">Rotate between multiple API keys per provider when one hits the rate limit.</string>
+    <string name="settings_rotation_key_primary">Primary key</string>
+    <string name="settings_rotation_key_backup">Key %1$d</string>
+    <string name="settings_rotation_key_remove_cd">Remove this key</string>
+    <string name="settings_rotation_key_add">Add another key</string>
+    <string name="settings_rotation_key_limit">Maximum of %1$d keys reached</string>
+    <string name="settings_rotation_alpha_title">Unlock more keys</string>
+    <string name="settings_rotation_alpha_desc">Extend the rotation limit from 3 to 6 keys per provider.</string>
+    <string name="settings_rotation_alpha_unlocked_desc">Extended to 6 keys per provider.</string>
+    <string name="settings_rotation_alpha_button">Unlock</string>
+
+    <string name="settings_updates_card_title">Updates</string>
+    <string name="settings_backup_card_title">Backup &amp; Restore</string>
+    <string name="settings_data_system">Data &amp; System</string>
+    <string name="settings_full_backup">Full Backup</string>
+    <string name="settings_full_backup_desc">Notes, audio, labels, preferences.</string>
+    <string name="settings_import">Import</string>
+    <string name="settings_backup">Backup</string>
+    <string name="settings_legacy_backup">Legacy Backup</string>
+    <string name="settings_legacy_backup_desc">Notes and audio only, for Binot 1.x restores.</string>
+    <string name="settings_backup_legacy_button">Backup Legacy</string>
+    <string name="settings_app_version">App Version</string>
+    <string name="settings_check_update">Check Update</string>
+    <string name="settings_update_app">Update App</string>
+    <string name="settings_downloading">Downloading</string>
+    <string name="settings_install">Install</string>
+    <string name="settings_retry">Retry</string>
+    <string name="settings_downloading_progress">Downloading… %1$d%%</string>
+    <string name="settings_new_version_ready">New version ready: %1$s</string>
+    <string name="settings_update_failed">Failed: %1$s</string>
+    <string name="settings_up_to_date">App is up to date.</string>
+    <string name="settings_update_ios_body">iOS builds are distributed as an unsigned IPA on GitHub Releases. Download the latest IPA and update manually using AltStore, SideStore or your sideload tool.</string>
+    <string name="settings_update_ios_button">Open Releases</string>
+
+    <string name="settings_about">About</string>
+    <string name="settings_about_subtitle">App info, license, links</string>
+    <string name="settings_backup_about_summary">Backups, updates, app info</string>
+    <string name="settings_about_fork_notice">Obinot is a community fork of Binot, originally created by DENSLnetion (github.com/DENSLnetion/Binot), licensed under MIT.</string>
+    <string name="settings_github_repo">GitHub Repository</string>
+    <string name="settings_github_repo_desc">Star or report an issue</string>
+
+    <string name="settings_search_placeholder">Search…</string>
+
+    <string name="settings_dialog_fast_title">Fast Mode</string>
+    <string name="settings_dialog_fast_body">Uses your phone\'s built-in speech recognition. Fast and battery-efficient, but accuracy varies by device and language. Audio is not saved.</string>
+    <string name="settings_dialog_accurate_title">Accurate Mode</string>
+    <string name="settings_dialog_accurate_body">Records the full audio and sends it to the AI (Gemini or Groq) for accurate transcription. Requires an internet connection and processes when you open the note. Audio is saved on your device.</string>
+
+    <string name="settings_dialog_providers">AI Providers</string>
+    <string name="settings_dialog_gemini_title">Google Gemini</string>
+    <string name="settings_dialog_gemini_body">Best for complex content: math, chemistry, and Mermaid diagrams. Handles very long audio files without size limits. Generous free tier.</string>
+    <string name="settings_dialog_groq_title">Groq AI</string>
+    <string name="settings_dialog_groq_body">Blazing fast, ideal for daily use. Powered by open-source models. Audio uploads are limited to 25 MB per file.</string>
+    <string name="settings_dialog_dynamic_title">Dynamic</string>
+    <string name="settings_dialog_dynamic_body">Picks the best provider for each task using Gemini + Groq. Gemini is protected for long audio and long text; everything else goes to Groq first. Keys rotate automatically when one hits a limit.</string>
+
+    <string name="settings_dialog_tasks">Processing Tasks</string>
+    <string name="settings_dialog_tidy_title">Tidy Up</string>
+    <string name="settings_dialog_tidy_body">Fixes typos, grammar, and removes filler words. Preserves your original meaning and tone. Best for cleaning up rough drafts.</string>
+    <string name="settings_dialog_summary_title">Summary</string>
+    <string name="settings_dialog_summary_body">Extracts the core information into a concise summary. Best for long notes where you just want the key points.</string>
+    <string name="settings_dialog_analyze_title">Analyze</string>
+    <string name="settings_dialog_analyze_body">Identifies main points, underlying sentiments, and any action items or decisions. Best for meeting notes or study material.</string>
+
+    <string name="settings_dialog_formats">Output Formats</string>
+    <string name="settings_dialog_paragraphs_title">Paragraphs</string>
+    <string name="settings_dialog_paragraphs_body">Continuous prose with subheadings. Best for reading and content that flows naturally (essays, journals, stories).</string>
+    <string name="settings_dialog_bullets_title">Bullets</string>
+    <string name="settings_dialog_bullets_body">Short, scannable points organized by heading. Best for quick reference, action items, and structured data.</string>
+    <string name="settings_dialog_formats_tip">Tip: Combine Tidy Up + Bullets for clean checklists. Combine Summary + Paragraphs for a readable executive summary.</string>
+
+    <string name="settings_dialog_compression_body">When audio exceeds an API\'s size limit, Obinot can compress it automatically before uploading. This makes long recordings work with providers that have tight limits.</string>
+    <string name="settings_dialog_compression_off_title">Off</string>
+    <string name="settings_dialog_compression_off_body">No compression. Files over 25 MB will fail on Groq.</string>
+    <string name="settings_dialog_compression_balanced_title">Balanced (24 MB)</string>
+    <string name="settings_dialog_compression_balanced_body">Best quality. Minimal compression, targets just under the limit.</string>
+    <string name="settings_dialog_compression_max_title">Maximum (15 MB)</string>
+    <string name="settings_dialog_compression_max_body">Smaller files, still great for voice. Useful for slow connections.</string>
+    <string name="settings_dialog_compression_tip">Tip: Gemini has no size limit. If you have Gemini configured, you can keep Auto Compression off for maximum audio quality.</string>
+
+    <string name="settings_dialog_color_palette">Color Palette</string>
+    <string name="settings_dialog_color_palette_body">Material 3 generates a full color scheme from a seed. Each style shifts the mood while keeping contrast and accessibility.\n\n• Tonal Spot: balanced, the Material default.\n• Vibrant: more saturated, livelier.\n• Expressive: higher contrast, bold accents.\n• Fruit Salad: colorful, three distinct hue families.\n• Neutral: soft, muted colors with low saturation.\n• Fidelity: keeps the seed color close to the source.\n• Monochrome: grayscale, no color at all.&#10;• Duo Mode: comfortable black &amp; white with colorful labels and accents.</string>
+
+    <string name="settings_dialog_backup">Notes Backup</string>
+    <string name="settings_dialog_backup_full_title">Full Backup (.obinotbak)</string>
+    <string name="settings_dialog_backup_full_body">Exports all your notes, audio, labels (with their colors), and your preferences. API keys are never included. This is the format Obinot 2.0+ uses and it\'s the recommended choice for migrating from Binot 1.x to Obinot.</string>
+    <string name="settings_dialog_backup_legacy_title">Legacy Backup (.binotbak)</string>
+    <string name="settings_dialog_backup_legacy_body">Exports only notes and audio, in the original Binot 1.x format. Use this only if you need to restore the backup on Binot 1.x itself. Labels and preferences are not included.</string>
+
+    <string name="settings_dialog_got_it">Got it</string>
+    <string name="settings_dialog_warning">Warning</string>
+    <string name="settings_dialog_warning_body">Recording will be stopped and discarded. Continue?</string>
+    <string name="settings_dialog_warning_continue">Continue</string>
+    <string name="settings_dialog_apply_title">Save &amp; Apply to All Notes?</string>
+    <string name="settings_dialog_apply_body">This will save your new preferences and reset the AI-generated results for all previous notes. They will be re-processed using your new preferences the next time you open them. Your original raw transcripts are completely safe.\n\nContinue?</string>
+    <string name="settings_dialog_apply_button">Save &amp; Apply</string>
+    <string name="settings_select_language">Select Language</string>
+
+    <!-- ============================================================ -->
+    <!-- Errors & loading                                              -->
+    <!-- ============================================================ -->
+
+    <string name="error_audio_not_found_pending">Audio file not found.</string>
+    <string name="error_no_audio_to_reanalyze">No audio file to re-analyze.</string>
+    <string name="error_audio_too_long_groq">Audio is too long for Groq. Switch to Gemini or enable Compression.</string>
+    <string name="error_compression_failed">Audio compression failed.</string>
+    <string name="error_file_exceeds_groq">File exceeds Groq\'s 25MB limit. Enable Compression or switch to Gemini.</string>
+    <string name="error_api_key_required_transcribe">API key required. Set it in Settings.</string>
+    <string name="error_api_key_required_engine">API key required. Set it in Settings.</string>
+    <string name="error_api_key_missing">API key missing. Set it in Settings.</string>
+    <string name="error_ai_empty_transcript">AI couldn\'t process the transcript. Empty server response.</string>
+    <string name="error_ai_empty_text">AI couldn\'t process the text. Empty server response.</string>
+    <string name="error_no_speech_detected">No clear speech detected in the recording.</string>
+    <string name="error_explain_failed">Failed to generate explanation. Empty response.</string>
+    <string name="error_note_empty">Note is empty!</string>
+    <string name="error_generate_binot_failed">Failed to generate .binot file</string>
+    <string name="error_file_ready">File ready!</string>
+
+    <string name="http_400">Bad Request (400). File format or data is unrecognized.</string>
+    <string name="http_401">Invalid API Key (401). Please check your API Key in the Settings.</string>
+    <string name="http_402">Payment Required (402). Check your API billing details.</string>
+    <string name="http_403">Access Denied (403). Your API Key does not have permission.</string>
+    <string name="http_404">Not Found (404). Model or endpoint not found. Check your provider settings.</string>
+    <string name="http_408">Request Timeout (408). The request took too long. Try again.</string>
+    <string name="http_413">Payload Too Large (413). The file is too big for the server.</string>
+    <string name="http_415">Unsupported Media Type (415). Unsupported file format. Try a different audio file.</string>
+    <string name="http_422">Unprocessable Entity (422). The server couldn\'t process the request. Try again or shorten the text.</string>
+    <string name="http_429">API Rate Limit Exceeded (429). You are making too many requests. Please wait.</string>
+    <string name="http_500">Internal Server Error (500). Provider is having trouble. Please try again later.</string>
+    <string name="http_502">Bad Gateway (502). Try again in a moment.</string>
+    <string name="http_503">Service Unavailable (503). The AI Server is currently overloaded.</string>
+    <string name="http_504">Gateway Timeout (504). The server took too long to respond.</string>
+    <string name="http_generic">HTTP Error: %1$d - Please check your connection or API Key.</string>
+    <string name="processing_failed">Processing failed: %1$s</string>
+
+    <string name="loading_generating_binot">Generating secure .binot package…</string>
+    <string name="loading_compressing">Compressing audio…</string>
+    <string name="loading_compressing_pct">Compressing audio… %1$d%%</string>
+    <string name="loading_transcribing_groq">Transcribing with Groq…</string>
+    <string name="loading_uploading_google">Uploading audio to Google…</string>
+    <string name="loading_gemini_processing">Audio uploaded. Gemini is processing…</string>
+    <string name="loading_ai_structuring">AI Engine is structuring your note…</string>
+
+    <!-- ============================================================ -->
+    <!-- Backup / update / prefs messages                              -->
+    <!-- ============================================================ -->
+
+    <string name="prefs_applied">Preferences applied! Old AI results have been reset.</string>
+    <string name="prefs_apply_failed">Failed to apply preferences: %1$s</string>
+
+    <string name="backup_successful">Backup successful!</string>
+    <string name="backup_failed">Backup failed: %1$s</string>
+    <string name="backup_legacy_successful">Legacy backup successful!</string>
+    <string name="backup_legacy_failed">Legacy backup failed: %1$s</string>
+    <string name="restore_successful">Restore successful!</string>
+    <string name="restore_successful_legacy">Restore successful! (legacy format)</string>
+    <string name="restore_invalid">Invalid backup file.</string>
+    <string name="restore_failed">Restore failed: %1$s</string>
+
+    <string name="update_no_apk">No APK File found in Release</string>
+    <string name="update_server_limit">Server Limit (Try again in 1 hour)</string>
+    <string name="update_no_release">No Release Available</string>
+    <string name="update_http_error">HTTP Error: %1$d</string>
+    <string name="update_network_error">Network Error (Check Internet)</string>
+    <string name="update_download_failed">Download Failed by System</string>
+    <string name="update_install_failed">Installation Failed</string>
+
+    <!-- ============================================================ -->
+    <!-- Nav bar & import overlay                                      -->
+    <!-- ============================================================ -->
+
+    <string name="nav_record">Record</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+    <string name="main_import_failed">Failed to open or import note.</string>
+    <string name="main_unpacking">Unpacking Obinot…</string>
+    <string name="main_importing_audio">Importing audio…</string>
+
+    <!-- ============================================================ -->
+    <!-- Crash screen                                                  -->
+    <!-- ============================================================ -->
+
+    <string name="crash_title">App crashed</string>
+    <string name="crash_subtitle">An unexpected error occurred. You can copy the log below and share it with the developers.</string>
+    <string name="crash_copy">Copy log</string>
+    <string name="crash_share">Share</string>
+    <string name="crash_close">Close app</string>
+    <string name="crash_copied">Log copied to clipboard</string>
+    <string name="crash_no_log">No crash log available.</string>
+
+    <string name="settings_dynamic_desc">Uses Gemini and Groq together and saves quota: Groq handles the quick work, Gemini is reserved for what only it can do.</string>
+    <string name="settings_dynamic_bullets">• Long audio → Gemini (no size limit)\n• Short audio → Groq Whisper\n• Long text → Gemini\n• Titles, chat, explanations → Groq\n• Rotates your keys and falls back automatically</string>
+    <string name="settings_blur">Frosted blur</string>
+    <string name="settings_blur_desc">Live frosted glass effect on bars and menus. Turn off to save battery on older phones.</string>
+    <string name="error_audio_cannot_fit_groq">Even compressed, this audio won\'t fit Groq. Switch to Gemini or Dynamic.</string>
+
+    <!-- Note images (Wikipedia carousel) -->
+    <string name="settings_note_images">Related images</string>
+    <string name="settings_note_images_desc">Show a gallery of images related to the note from Wikipedia at the end of the summary. Requires internet; images are never saved in notes or backups.</string>
+    <string name="note_images_title">Related images</string>
+    <string name="note_images_open">Open</string>
+    <string name="note_images_download">Download</string>
+    <string name="note_images_downloaded">Image saved</string>
+    <string name="note_images_download_failed">Could not save the image</string>
+    <string name="note_images_source">Wikipedia</string>
+    <string name="note_images_page_indicator">Image %1$d of %2$d</string>
+
+    <!-- Native Mermaid diagrams -->
+    <string name="diagram_expand">Expand diagram</string>
+    <string name="diagram_close">Close diagram</string>
+    <string name="diagram_render_error">Could not display the diagram</string>
+</resources>

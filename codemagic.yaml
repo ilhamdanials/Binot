@@ -1,0 +1,315 @@
+# Codemagic CI — iOS unsigned IPA (AltStore/SideStore/sideload) + simulator .app
+# for Codemagic App Preview (Quick Launch in the browser).
+#
+# Machines: all workflows use `mac_mini_m2`, which is covered by the 250 free
+# minutes/month on personal accounts (M4 is pay-as-you-go only, ~$0.114/min).
+# App Preview itself is a Teams feature (100 free trial min on Pay as you go,
+# then $0.095/min); the Quick Launch button only appears for a simulator .app.
+#
+# Connect the repo in codemagic.io, choose this file as the configuration, and
+# run the required workflow manually (GitHub Actions `ios-dev.yml` is disabled
+# on purpose because the free macOS queue is too long).
+
+workflows:
+  ios-unsigned:
+    name: Obinot iOS (unsigned IPA)
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: latest
+      java: 21
+      vars:
+        GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true -Dorg.gradle.parallel=true"
+    cache:
+      cache_paths:
+        - ~/.gradle
+        - ~/.konan
+        - ~/.cargo
+        - ~/.rustup
+        - ~/gradle-9.7.1
+        - rust/obinot-diagrams/target
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: dev
+          include: true
+          source: true
+        - pattern: main
+          include: true
+          source: true
+    scripts:
+      - name: Install tools (xcodegen + pinned Gradle 9.7.1)
+        script: |
+          set -e
+          # Skip Homebrew when the tool already ships with the image (saves ~1 min).
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          # AGP 9.5 requires Gradle >= 9.6.0; the Codemagic image ships 8.14.1 and
+          # the repo has no gradle-wrapper.jar, so install Gradle 9.7.1 pinned
+          # (same version as the GitHub workflows) and export it for later steps.
+          GRADLE_VERSION=9.7.1
+          if [ ! -x "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" ]; then
+            curl -sSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+            unzip -q /tmp/gradle.zip -d "$HOME"
+          fi
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "PATH=$HOME/gradle-${GRADLE_VERSION}/bin:$PATH" >> "$CM_ENV"
+          fi
+          # Fallback in case CM_ENV is unavailable: shadow the preinstalled 8.14.1.
+          if [ -w /usr/local/bin ]; then
+            ln -sf "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle || true
+          fi
+          "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" --version | head -6
+
+      # NOTE: tests are intentionally NOT run here. Codemagic minutes are metered
+      # (250 free macOS M2 min/month) while GitHub Actions is free for public
+      # repos, and ios-dev.yml already runs `:shared:iosSimulatorArm64Test` and
+      # the Rust tests. This workflow only produces the unsigned IPA.
+      - name: Build Rust diagram libraries (iOS)
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1 || ! cargo --version >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          if ! rustup show active-toolchain >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
+          fi
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          cd rust/obinot-diagrams
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios-sim
+
+      - name: Generate Xcode project
+        script: |
+          set -e
+          cd iosApp
+          xcodegen generate
+
+      - name: Build unsigned device app + package IPA
+        script: |
+          set -e
+          xcodebuild \
+            -project iosApp/Obinot.xcodeproj \
+            -scheme Obinot \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath iosApp/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            DEBUG_INFORMATION_FORMAT=dwarf \
+            build
+          APP_PATH="iosApp/build/Build/Products/Release-iphoneos/Obinot.app"
+          test -d "$APP_PATH"
+          rm -rf iosApp/build/ipa
+          mkdir -p iosApp/build/ipa/Payload
+          cp -R "$APP_PATH" iosApp/build/ipa/Payload/
+          cd iosApp/build/ipa
+          zip -qry ../Obinot-unsigned.ipa Payload
+          ls -lh ../Obinot-unsigned.ipa
+
+    artifacts:
+      - iosApp/build/Obinot-unsigned.ipa
+
+  ios-simulator:
+    name: Obinot iOS (Simulator / App Preview)
+    # Only builds the simulator .app used by Codemagic App Preview (Quick
+    # Launch in the browser; App Preview is a Teams feature).
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      java: 21
+      vars:
+        GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true -Dorg.gradle.parallel=true"
+    cache:
+      cache_paths:
+        - ~/.gradle
+        - ~/.konan
+        - ~/.cargo
+        - ~/.rustup
+        - ~/gradle-9.7.1
+        - rust/obinot-diagrams/target
+    scripts:
+      - name: Install tools (xcodegen + pinned Gradle 9.7.1)
+        script: |
+          set -e
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          GRADLE_VERSION=9.7.1
+          if [ ! -x "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" ]; then
+            curl -sSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+            unzip -q /tmp/gradle.zip -d "$HOME"
+          fi
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "PATH=$HOME/gradle-${GRADLE_VERSION}/bin:$PATH" >> "$CM_ENV"
+          fi
+          if [ -w /usr/local/bin ]; then
+            ln -sf "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle || true
+          fi
+          "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" --version | head -6
+
+      - name: Build Rust diagram libraries (iOS)
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1 || ! cargo --version >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          if ! rustup show active-toolchain >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
+          fi
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          cd rust/obinot-diagrams
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios-sim
+
+      - name: Generate Xcode project
+        script: |
+          set -e
+          cd iosApp
+          xcodegen generate
+
+      - name: Build simulator app (App Preview)
+        script: |
+          set -e
+          # arm64 only: :shared has no iosX64 target (CMP 1.13 ships no ios_x64
+          # artifacts) and a generic iOS Simulator destination would otherwise
+          # request ARCHS="arm64 x86_64" -> Gradle fails with
+          # "Unknown iOS simulator arch: 'x86_64'".
+          xcodebuild \
+            -project iosApp/Obinot.xcodeproj \
+            -scheme Obinot \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath iosApp/build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES \
+            EXCLUDED_ARCHS=x86_64 \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build
+          ls -d iosApp/build/Build/Products/Debug-iphonesimulator/Obinot.app
+    artifacts:
+      - iosApp/build/Build/Products/Debug-iphonesimulator/Obinot.app
+
+  android-apk:
+    name: Obinot Android (APK)
+    # Uses the free-tier M2 minutes; Android could later move to `linux_x2`
+    # ($0.045/min) since it does not need macOS or Xcode.
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      java: 21
+      vars:
+        GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true -Dorg.gradle.parallel=true"
+    cache:
+      cache_paths:
+        - ~/.gradle
+        - ~/.cargo
+        - ~/gradle-9.7.1
+        - rust/obinot-diagrams/target
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: dev
+          include: true
+          source: true
+    scripts:
+      - name: Install tools (pinned Gradle 9.7.1)
+        script: |
+          set -e
+          GRADLE_VERSION=9.7.1
+          if [ ! -x "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" ]; then
+            curl -sSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+            unzip -q /tmp/gradle.zip -d "$HOME"
+          fi
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "PATH=$HOME/gradle-${GRADLE_VERSION}/bin:$PATH" >> "$CM_ENV"
+          fi
+          if [ -w /usr/local/bin ]; then
+            ln -sf "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle || true
+          fi
+          "$HOME/gradle-${GRADLE_VERSION}/bin/gradle" --version | head -6
+
+      - name: Ensure Rust + Android targets + cargo-ndk
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          if ! command -v cargo-ndk >/dev/null 2>&1; then
+            cargo install cargo-ndk --version 4.1.2
+          fi
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
+          fi
+          cargo --version
+          cargo ndk --version
+
+      - name: Configure Android SDK/NDK + keystores
+        script: |
+          set -e
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -n "$SDK" ]; then
+            echo "sdk.dir=$SDK" > local.properties
+            if [ -d "$SDK/ndk" ]; then
+              NDK=$(ls -d "$SDK/ndk"/* | sort -V | tail -n1)
+              if [ -n "${CM_ENV:-}" ]; then
+                echo "ANDROID_NDK_HOME=$NDK" >> "$CM_ENV"
+                echo "ANDROID_NDK_ROOT=$NDK" >> "$CM_ENV"
+              fi
+              echo "Using NDK: $NDK"
+            fi
+          else
+            echo "WARNING: ANDROID_SDK_ROOT/ANDROID_HOME not set on this image"
+          fi
+          # Always create the debug keystore: app/build.gradle.kts' debugConfig
+          # expects ${rootDir}/debug.keystore.
+          keytool -genkeypair -alias androiddebugkey -keyalg RSA -keysize 2048 \
+            -validity 10000 -storepass android -keypass android \
+            -keystore debug.keystore -dname "CN=Android Debug,O=Android,C=US"
+          # Optional release signing: add secure env vars KEYSTORE_BASE64,
+          # STORE_PASSWORD and KEY_PASSWORD in Codemagic. Without them the
+          # workflow builds assembleDebug instead (still a valid .apk).
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > my-upload-key.jks
+            if [ -n "${CM_ENV:-}" ]; then
+              echo "KEYSTORE_PATH=$CM_BUILD_DIR/my-upload-key.jks" >> "$CM_ENV"
+            fi
+            echo "Release keystore decoded"
+          fi
+
+      - name: Build APK
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if [ -f my-upload-key.jks ]; then
+            gradle assembleRelease --no-daemon --build-cache --configuration-cache --parallel -Dorg.gradle.jvmargs="-Xmx4g -XX:+UseParallelGC"
+          else
+            gradle assembleDebug --no-daemon --build-cache --configuration-cache --parallel -Dorg.gradle.jvmargs="-Xmx4g -XX:+UseParallelGC"
+          fi
+          APK=$(find app/build/outputs/apk -name "*.apk" | head -n1)
+          test -n "$APK"
+          cp "$APK" app/build/Obinot.apk
+          ls -lh app/build/Obinot.apk
+    artifacts:
+      - app/build/Obinot.apk

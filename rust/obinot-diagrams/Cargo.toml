@@ -1,0 +1,34 @@
+[package]
+name = "obinot-diagrams"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Native Mermaid-to-SVG renderer for Obinot (Android, iOS)"
+
+[lib]
+name = "obinot_diagrams"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+mermaid-svg = "0.8"
+thiserror = "2"
+uniffi = { version = "0.29.4", features = ["cli"] }
+usvg = { version = "0.51", default-features = false, features = ["text", "fontdb"], optional = true }
+
+[features]
+cli = ["uniffi/cli"]
+# iOS (Coil/Coil3 SvgDecoder on Skiko) does not render SVG <text> reliably:
+# flatten glyphs to paths with an embedded font before handing the SVG to Skia.
+# Only enabled for the iOS builds; Android keeps its lightweight SVG output.
+text-paths = ["dep:usvg"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
