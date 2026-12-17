@@ -263,7 +263,7 @@ actual fun PlatformBinotTheme(
 private fun IosStatusBarAppearance(darkIcons: Boolean) {
     DisposableEffect(darkIcons) {
         UIApplication.sharedApplication.setStatusBarStyle(
-            style = if (darkIcons) {
+            statusBarStyle = if (darkIcons) {
                 UIStatusBarStyleDarkContent
             } else {
                 UIStatusBarStyleLightContent
