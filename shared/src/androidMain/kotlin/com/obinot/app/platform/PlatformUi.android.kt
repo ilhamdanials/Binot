@@ -3,6 +3,7 @@ package com.obinot.app.platform
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -16,10 +17,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.mimeTypes
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +32,13 @@ import com.obinot.app.ui.components.AudioFilePickerSheet
 import com.obinot.app.ui.components.ObinotFilePickerSheet
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
+
+/** Desenvuelve ContextWrapper hasta encontrar la Activity que aloja la ventana. */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 @Composable
 actual fun rememberExternalUrlOpener(): (String) -> Unit {
@@ -191,19 +201,32 @@ actual fun rememberFileDropImporter(
 ): Modifier {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val target = remember(context, scope, snackbarHostState, onImportFile, onHoverChange, onFirstImported) {
+    // Los callbacks cambian de identidad en cada recomposición; se leen a través
+    // de State para no recrear el DragAndDropTarget en medio de un arrastre.
+    val currentHoverChange = rememberUpdatedState(onHoverChange)
+    val currentImportFile = rememberUpdatedState(onImportFile)
+    val currentFirstImported = rememberUpdatedState(onFirstImported)
+    val target = remember(context, scope, snackbarHostState) {
         object : DragAndDropTarget {
             override fun onStarted(event: DragAndDropEvent) {
-                onHoverChange(true)
+                currentHoverChange.value(true)
+            }
+
+            override fun onEntered(event: DragAndDropEvent) {
+                currentHoverChange.value(true)
+            }
+
+            override fun onExited(event: DragAndDropEvent) {
+                currentHoverChange.value(false)
             }
 
             override fun onEnded(event: DragAndDropEvent) {
-                onHoverChange(false)
+                currentHoverChange.value(false)
             }
 
             override fun onDrop(event: DragAndDropEvent): Boolean {
-                onHoverChange(false)
-                val activity = context as? Activity
+                currentHoverChange.value(false)
+                val activity = context.findActivity()
                 val androidEvent = event.toAndroidDragEvent()
                 val permission = activity?.requestDragAndDropPermissions(androidEvent)
 
@@ -224,7 +247,7 @@ actual fun rememberFileDropImporter(
                 var failCount = 0
                 scope.launch {
                     for (uri in uris) {
-                        val newId = onImportFile(uri)
+                        val newId = currentImportFile.value(uri)
                         if (newId != null) {
                             successCount++
                             if (firstImportedId == null) firstImportedId = newId
@@ -241,33 +264,27 @@ actual fun rememberFileDropImporter(
                     }
                     snackbarHostState.showSnackbar(msg)
                     if (firstImportedId != null && uris.size == 1) {
-                        onFirstImported(firstImportedId)
+                        currentFirstImported.value(firstImportedId)
                     }
                 }
                 return true
             }
         }
     }
-    val shouldStart: (DragAndDropEvent) -> Boolean = { event ->
-        val clip = event.toAndroidDragEvent().clipData
-        if (clip == null) {
-            false
-        } else {
-            var accepted = false
-            for (i in 0 until clip.itemCount) {
-                val uri = clip.getItemAt(i).uri
-                val mime = uri?.let { context.contentResolver.getType(it) }.orEmpty()
-                if (mime.startsWith("audio/") ||
-                    mime == "application/zip" ||
-                    mime == "application/octet-stream" ||
-                    mime.startsWith("application/") ||
-                    mime == "*/*"
-                ) {
-                    accepted = true
-                    break
-                }
+    // Se decide por los MIME types que trae el ClipDescription del arrastre.
+    // Consultar `contentResolver.getType(uri)` aquí falla o devuelve null
+    // porque el permiso sobre la URI recién se concede al soltar
+    // (requestDragAndDropPermissions), y el drag nunca se aceptaba.
+    val shouldStart: (DragAndDropEvent) -> Boolean = remember {
+        { event ->
+            val types = event.mimeTypes()
+            types.isEmpty() || types.any { mimeType ->
+                mimeType.startsWith("audio/") ||
+                    mimeType == "application/zip" ||
+                    mimeType == "application/octet-stream" ||
+                    mimeType.startsWith("application/") ||
+                    mimeType == "*/*"
             }
-            accepted
         }
     }
     return Modifier.dragAndDropTarget(
