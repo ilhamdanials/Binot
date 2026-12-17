@@ -25,6 +25,7 @@ workflows:
         - ~/.gradle
         - ~/.konan
         - ~/.cargo
+        - ~/.rustup
         - ~/gradle-9.7.1
         - rust/obinot-diagrams/target
     triggering:
@@ -68,9 +69,13 @@ workflows:
         script: |
           set -e
           export PATH="$HOME/.cargo/bin:$PATH"
-          if ! command -v cargo >/dev/null 2>&1; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          if ! command -v cargo >/dev/null 2>&1 || ! cargo --version >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
             export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          if ! rustup show active-toolchain >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
           fi
           if [ -n "${CM_ENV:-}" ]; then
             echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
@@ -131,6 +136,7 @@ workflows:
         - ~/.gradle
         - ~/.konan
         - ~/.cargo
+        - ~/.rustup
         - ~/gradle-9.7.1
         - rust/obinot-diagrams/target
     scripts:
@@ -155,9 +161,13 @@ workflows:
         script: |
           set -e
           export PATH="$HOME/.cargo/bin:$PATH"
-          if ! command -v cargo >/dev/null 2>&1; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          if ! command -v cargo >/dev/null 2>&1 || ! cargo --version >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
             export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          if ! rustup show active-toolchain >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
           fi
           if [ -n "${CM_ENV:-}" ]; then
             echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
