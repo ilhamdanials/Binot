@@ -1,18 +1,70 @@
-/* Obinot. — site behaviour: theme, language, nav, scroll animation, GitHub releases */
+/* Obinot. — site behaviour: theme, language, nav, scroll animation, screenshot slots, GitHub releases */
 (function () {
   'use strict';
   var REPO = 'LexicoON/Obinot';
   var root = document.documentElement;
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
 
+  /* ---------------- Screenshot slots ---------------- */
+  function syncShots() {
+    var l = root.getAttribute('lang') === 'es' ? 'es' : 'en';
+    var siteTheme = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    document.querySelectorAll('.shot-frame').forEach(function (frame) {
+      var lock = frame.getAttribute('data-theme-lock');
+      var t = (lock === 'dark' || lock === 'light') ? lock : siteTheme;
+      var base = frame.getAttribute('data-shot');
+      var fileEl = frame.querySelector('.shot-file');
+      if (fileEl) fileEl.textContent = base + '-' + l + '-' + t + '.webp';
+      var shown = false;
+      frame.querySelectorAll('img').forEach(function (img) {
+        var active = img.dataset.lang === l && img.dataset.theme === t;
+        img.classList.toggle('active', active);
+        if (active && img.dataset.loaded === '1' && img.dataset.failed !== '1') shown = true;
+      });
+      frame.classList.toggle('has-image', shown);
+    });
+  }
+
+  function initShots() {
+    document.querySelectorAll('.shot-frame').forEach(function (frame) {
+      if (frame.dataset.shotsReady) return;
+      var base = frame.getAttribute('data-shot');
+      ['en', 'es'].forEach(function (l) {
+        ['dark', 'light'].forEach(function (t) {
+          var img = document.createElement('img');
+          img.alt = '';
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.width = 640;
+          img.height = 1387;
+          img.dataset.lang = l;
+          img.dataset.theme = t;
+          img.src = 'assets/shots/' + base + '-' + l + '-' + t + '.webp';
+          img.addEventListener('load', function () { img.dataset.loaded = '1'; syncShots(); });
+          img.addEventListener('error', function () { img.dataset.failed = '1'; syncShots(); });
+          frame.appendChild(img);
+        });
+      });
+      frame.dataset.shotsReady = '1';
+    });
+    syncShots();
+  }
+
   /* ---------------- Theme ---------------- */
+  function syncThemeMeta() {
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.content = root.getAttribute('data-theme') === 'light' ? '#fbfafc' : '#0d0c13';
+  }
+  syncThemeMeta();
   var themeBtn = document.getElementById('themeToggle');
   if (themeBtn) themeBtn.addEventListener('click', function () {
     var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
     root.setAttribute('data-theme', next); store('obinot-theme', next);
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = next === 'light' ? '#f8f7fb' : '#181522';
+    syncThemeMeta();
+    syncShots();
   });
 
   /* ---------------- Language (EN / ES) ---------------- */
@@ -46,10 +98,12 @@
     if (persist) store('obinot-lang', l);
     document.dispatchEvent(new CustomEvent('obinot:lang', { detail: l }));
   }
+  document.addEventListener('obinot:lang', syncShots);
   document.querySelectorAll('.seg [data-lang]').forEach(function (b) {
     b.addEventListener('click', function () { applyLang(b.getAttribute('data-lang'), true); });
   });
   applyLang(detect(), false);
+  initShots();
 
   /* ---------------- Nav ---------------- */
   var nav = document.getElementById('nav');
@@ -116,7 +170,7 @@
   }
 
   /* ---------------- GitHub releases ---------------- */
-  var CACHE_KEY = 'obinot-releases-v1', TTL = 10 * 60 * 1000;
+  var CACHE_KEY = 'obinot-releases-v2', TTL = 10 * 60 * 1000;
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
   function fetchReleases() {
@@ -140,13 +194,19 @@
     if (!a.length) return null;
     return a.find(function (x) { return /universal|release/i.test(x.name); }) || a[0];
   }
+  function ipaOf(rel) {
+    var a = (rel.assets || []).filter(function (x) { return /\.ipa$/i.test(x.name); });
+    if (!a.length) return null;
+    return a.find(function (x) { return /unsigned/i.test(x.name); }) || a[0];
+  }
   function fmtDate(iso) {
     try { return new Date(iso).toLocaleDateString(lang === 'es' ? 'es' : 'en', { year: 'numeric', month: 'long', day: 'numeric' }); } catch (e) { return iso.slice(0, 10); }
   }
   var T = {
-    latest: { en: 'Latest', es: 'Última' },
+    latest: { en: 'Current', es: 'Actual' },
     released: { en: 'Released', es: 'Publicada' },
-    dl: { en: 'Download APK', es: 'Descargar APK' },
+    dlApk: { en: 'Download APK', es: 'Descargar APK' },
+    dlIpa: { en: 'Download iOS IPA', es: 'Descargar IPA para iOS' },
     gh: { en: 'View on GitHub', es: 'Ver en GitHub' },
     nonotes: { en: 'No release notes were written for this version.', es: 'Esta versión no tiene notas.' }
   };
@@ -192,14 +252,27 @@
   var state = { releases: null };
   function fillCommon(rels) {
     var latest = rels[0]; if (!latest) return;
-    var apk = apkOf(latest);
-    document.querySelectorAll('[data-download]').forEach(function (a) { a.href = apk ? apk.browser_download_url : latest.html_url; });
+    var apk = apkOf(latest), ipa = ipaOf(latest);
+    document.querySelectorAll('[data-download]').forEach(function (a) {
+      var kind = a.getAttribute('data-download');
+      var href = latest.html_url;
+      if (kind === 'apk') { if (apk) href = apk.browser_download_url; }
+      else if (kind === 'ipa') { if (ipa) href = ipa.browser_download_url; }
+      else { if (isIOS && ipa) href = ipa.browser_download_url; else if (apk) href = apk.browser_download_url; }
+      a.href = href;
+    });
     document.querySelectorAll('[data-version]').forEach(function (n) { n.textContent = latest.tag_name; });
-    document.querySelectorAll('[data-size]').forEach(function (n) { n.textContent = apk ? ' · ' + (apk.size / 1048576).toFixed(1) + ' MB' : ''; });
+    var sizes = [];
+    if (apk) sizes.push('APK ' + (apk.size / 1048576).toFixed(1) + ' MB');
+    if (ipa) sizes.push('IPA ' + (ipa.size / 1048576).toFixed(1) + ' MB');
+    document.querySelectorAll('[data-meta-sizes]').forEach(function (el) {
+      var txt = el.querySelector('[data-sizes]');
+      if (sizes.length && txt) { txt.textContent = sizes.join(' · '); el.hidden = false; } else el.hidden = true;
+    });
   }
   function highlights(body) {
     var items = [];
-    String(body || '').split('\n').forEach(function (l) {
+    String(body || '').replace(/\r/g, '').split('\n').forEach(function (l) {
       var m = /^\s*[-*+]\s+(.*)$/.exec(l);
       if (m && items.length < 5) {
         var txt = m[1].replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim();
@@ -222,7 +295,7 @@
   function renderChangelog(rels) {
     var list = document.getElementById('clList'); if (!list) return;
     var html = rels.map(function (r, idx) {
-      var apk = apkOf(r), body = (r.body || '').trim();
+      var apk = apkOf(r), ipa = ipaOf(r), body = (r.body || '').trim();
       return '<details class="cl-item"' + (idx === 0 ? ' open' : '') + '><summary>' +
         '<span class="cl-ver">' + esc(r.tag_name) + '</span>' +
         (idx === 0 ? '<span class="badge">' + t('latest') + '</span>' : '') +
@@ -230,11 +303,11 @@
         '<span class="cl-date">' + esc(fmtDate(r.published_at || r.created_at)) + '</span></summary>' +
         '<div class="cl-body">' + (body ? md(body) : '<p>' + t('nonotes') + '</p>') +
         '<div class="cl-foot">' +
-        (apk ? '<a class="btn btn-filled btn-sm" href="' + esc(apk.browser_download_url) + '">' + t('dl') + ' <span class="muted">' + (apk.size / 1048576).toFixed(1) + ' MB</span></a>' : '') +
+        (apk ? '<a class="btn btn-filled btn-sm" href="' + esc(apk.browser_download_url) + '">' + t('dlApk') + ' <span class="muted">' + (apk.size / 1048576).toFixed(1) + ' MB</span></a>' : '') +
+        (ipa ? '<a class="btn btn-tonal btn-sm" href="' + esc(ipa.browser_download_url) + '">' + t('dlIpa') + ' <span class="muted">' + (ipa.size / 1048576).toFixed(1) + ' MB</span></a>' : '') +
         '<a class="btn btn-tonal btn-sm" href="' + esc(r.html_url) + '" rel="noopener">' + t('gh') + '</a></div></div></details>';
     }).join('');
     list.innerHTML = html;
-    var note = document.getElementById('clLangNote'); if (note) note.hidden = false;
   }
   function renderAll() { if (!state.releases) return; fillCommon(state.releases); renderHome(state.releases); renderChangelog(state.releases); }
 
@@ -244,8 +317,8 @@
       .catch(function () {
         var e = document.getElementById('clError'); if (e) e.hidden = false;
         var l = document.getElementById('clList'); if (l) l.innerHTML = '';
-        var fb = document.getElementById('relFallback'); if (fb) fb.hidden = true;
-        var c = document.getElementById('releaseCard'); if (c) { var n = document.getElementById('relNotes'); if (n) n.innerHTML = ''; }
+        var fb = document.getElementById('relFallback'); if (fb) { fb.hidden = false; fb.textContent = t('nonotes'); }
+        var n = document.getElementById('relNotes'); if (n) n.innerHTML = '';
       });
     document.addEventListener('obinot:lang', renderAll);
   }

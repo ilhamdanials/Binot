@@ -107,7 +107,8 @@ class HistoryViewModel(
 
                 if (!hasQuery) {
                     when (sort) {
-                        1 -> labelFiltered.sortedWith(compareByDescending<NoteEntity> { it.isPinned }.thenBy { it.timestamp })
+                        // 0 = última modificación (timestamp), 1 = creación, 2 = alfabético.
+                        1 -> labelFiltered.sortedWith(compareByDescending<NoteEntity> { it.isPinned }.thenByDescending { it.creationMillis() })
                         2 -> labelFiltered.sortedWith(compareByDescending<NoteEntity> { it.isPinned }.thenBy { it.title.lowercase() })
                         else -> labelFiltered.sortedWith(compareByDescending<NoteEntity> { it.isPinned }.thenByDescending { it.timestamp })
                     }
@@ -421,7 +422,15 @@ class HistoryViewModel(
             ids.forEach { id ->
                 val note = repository.getNoteById(id)
                 if (note != null) {
-                    val clonedNote = note.copy(id = 0, title = "${note.title} (Copy)", isPinned = false)
+                    // La copia es una nota nueva: su creación y modificación son ahora.
+                    val now = platformNowMillis()
+                    val clonedNote = note.copy(
+                        id = 0,
+                        title = "${note.title} (Copy)",
+                        isPinned = false,
+                        timestamp = now,
+                        createdAt = now
+                    )
                     repository.insert(clonedNote)
                 }
             }

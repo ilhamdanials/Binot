@@ -55,6 +55,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
@@ -69,6 +70,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -236,6 +238,9 @@ fun HistoryScreen(
         isLandscape -> 3
         else -> 2
     }
+    // Vista de una sola columna (lista): los emojis de nota se muestran más
+    // grandes para destacar como marcador visual.
+    val isSingleColumn = gridColumnCount == 1
 
     LaunchedEffect(gridColumnCount) {
         swipeState.columnCount = gridColumnCount
@@ -243,11 +248,15 @@ fun HistoryScreen(
 
     val sortOptions = remember {
         listOf(
-            Icons.Default.AccessTime to Res.string.sort_newest,
-            Icons.Default.History to Res.string.sort_oldest,
-            Icons.AutoMirrored.Filled.Sort to Res.string.history_sort_alpha
+            Icons.Default.Edit to Res.string.sort_modified,
+            Icons.Default.CalendarToday to Res.string.sort_created,
+            Icons.Default.SortByAlpha to Res.string.history_sort_alpha
         )
     }
+    // La fecha mostrada en cada tarjeta sigue al criterio activo: creación o
+    // última modificación. Así el orden de la lista siempre coincide con la fecha
+    // visible en la tarjeta.
+    val showCreatedDate = sortMode == 1
 
     val currentVersion = rememberAppVersionName()
 
@@ -887,6 +896,8 @@ fun HistoryScreen(
                                         DismissibleNoteCard(
                                             note = note,
                                             modifier = Modifier.animateItem(),
+                                            showCreatedDate = showCreatedDate,
+                                            singleColumn = isSingleColumn,
                                             isSelected = selectedNotes.contains(note.id),
                                             selectedLabels = selectedLabels,
                                             labelColors = labelColors,
@@ -923,6 +934,8 @@ fun HistoryScreen(
                                         DismissibleNoteCard(
                                             note = note,
                                             modifier = Modifier.animateItem(),
+                                            showCreatedDate = showCreatedDate,
+                                            singleColumn = isSingleColumn,
                                             isSelected = selectedNotes.contains(note.id),
                                             selectedLabels = selectedLabels,
                                             labelColors = labelColors,
@@ -1593,6 +1606,8 @@ private fun LabelColorPicker(
 fun DismissibleNoteCard(
     note: NoteEntity,
     modifier: Modifier = Modifier,
+    showCreatedDate: Boolean = false,
+    singleColumn: Boolean = false,
     isSelected: Boolean,
     selectedLabels: Set<String>,
     labelColors: Map<String, String>,
@@ -1771,6 +1786,8 @@ fun DismissibleNoteCard(
                     isSelected = isSelected,
                     selectedLabels = selectedLabels,
                     labelColors = labelColors,
+                    showCreatedDate = showCreatedDate,
+                    singleColumn = singleColumn,
                     modifier = Modifier.sharedBounds(
                         sharedContentState = rememberSharedContentState("note-${note.id}"),
                         animatedVisibilityScope = animatedVisibilityScope,
@@ -1895,12 +1912,15 @@ fun NoteCard(
     isSelected: Boolean = false,
     selectedLabels: Set<String> = emptySet(),
     labelColors: Map<String, String> = emptyMap(),
+    showCreatedDate: Boolean = false,
+    singleColumn: Boolean = false,
     modifier: Modifier = Modifier,
     onLongClick: () -> Unit = {},
     onClick: () -> Unit = {},
     onLabelClick: (String) -> Unit = {}
 ) {
-    val formattedTimestamp = remember(note.timestamp) { formatMillis(note.timestamp, "dd MMM, HH:mm") }
+    val displayDateMillis = if (showCreatedDate) note.creationMillis() else note.timestamp
+    val formattedTimestamp = remember(displayDateMillis) { formatMillis(displayDateMillis, "dd MMM, HH:mm") }
     val parsedLabels = remember(note.label) {
         note.label?.split("|")?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
     }
@@ -1980,7 +2000,9 @@ fun NoteCard(
                     Text(
                         text = note.emoji,
                         style = MaterialTheme.typography.titleMedium,
-                        fontSize = 20.sp,
+                        // En vista de una columna el emoji es el marcador visual
+                        // principal de la tarjeta: más grande que en la cuadrícula.
+                        fontSize = if (singleColumn) 32.sp else 20.sp,
                         maxLines = 1,
                         modifier = Modifier.padding(start = 6.dp)
                     )

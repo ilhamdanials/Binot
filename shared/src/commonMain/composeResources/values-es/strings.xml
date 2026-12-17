@@ -64,6 +64,8 @@
 
     <string name="sort_newest">Más recientes</string>
     <string name="sort_oldest">Más antiguos</string>
+    <string name="sort_modified">Última modificación</string>
+    <string name="sort_created">Fecha de creación</string>
     <string name="sort_name_asc">Nombre (A-Z)</string>
     <string name="sort_name_desc">Nombre (Z-A)</string>
     <string name="sort_longest">Más largos</string>
