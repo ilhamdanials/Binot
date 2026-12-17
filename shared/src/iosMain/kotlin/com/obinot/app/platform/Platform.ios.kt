@@ -96,7 +96,7 @@ actual fun createAudioPlayer(path: String, onCompletion: () -> Unit): AudioPlaye
 private class IosAudioPlayer(
     path: String,
     private val onCompletion: () -> Unit
-) : NSObject(), AVAudioPlayerDelegateProtocol {
+) : NSObject(), AudioPlayerHandle, AVAudioPlayerDelegateProtocol {
     private val player: AVAudioPlayer? =
         try {
             AVAudioPlayer(contentsOfURL = NSURL.fileURLWithPath(path), error = null).also {
