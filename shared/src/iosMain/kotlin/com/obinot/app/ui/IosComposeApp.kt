@@ -106,7 +106,7 @@ fun IosComposeApp() {
 @Composable
 private fun IosGate(settingsViewModel: SettingsViewModel) {
     val initialUserName by sharedIosContainer.settingsRepository.userNameFlow
-        .collectAsState<String?>(initial = null)
+        .collectAsState(initial = null as String?)
     val name = initialUserName
     if (name == null) {
         Box(

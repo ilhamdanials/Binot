@@ -106,7 +106,7 @@ class IosAudioRecorder : AudioRecorder {
             AVNumberOfChannelsKey to 1,
             AVEncoderAudioQualityKey to AVAudioQualityHigh
         )
-        val created: AVAudioRecorder? = AVAudioRecorder(
+        val created = AVAudioRecorder(
             NSURL.fileURLWithPath(path),
             settings,
             err
