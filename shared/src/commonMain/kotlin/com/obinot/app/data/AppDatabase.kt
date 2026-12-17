@@ -10,7 +10,7 @@ import androidx.sqlite.execSQL
 
 @Database(
     entities = [NoteEntity::class, LabelEntity::class, NoteFtsEntity::class],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 @ConstructedBy(AppDatabaseConstructor::class)
@@ -149,6 +149,13 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(connection: SQLiteConnection) {
                 connection.execSQL("ALTER TABLE notes ADD COLUMN emoji TEXT DEFAULT NULL")
+            }
+        }
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE notes ADD COLUMN createdAt INTEGER NOT NULL DEFAULT 0")
+                // Mejor aproximación para notas existentes: su última fecha conocida.
+                connection.execSQL("UPDATE notes SET createdAt = timestamp WHERE createdAt = 0")
             }
         }
     }

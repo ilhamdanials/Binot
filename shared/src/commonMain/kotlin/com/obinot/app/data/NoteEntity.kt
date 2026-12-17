@@ -28,7 +28,14 @@ data class NoteEntity(
     val title: String,
     val rawText: String,
     val summary: String?,
+    /** Última modificación (se actualiza al editar título, resumen, labels, etc.). */
     val timestamp: Long = platformNowMillis(),
+    /**
+     * Fecha de creación de la nota. `0` en notas importadas desde backups
+     * anteriores a 3.2 o creadas sin pasar por el repositorio: en ese caso
+     * [creationMillis] cae a [timestamp] como mejor aproximación.
+     */
+    val createdAt: Long = 0,
     val isPinned: Boolean = false,
     val audioPath: String? = null,
     val label: String? = null,
@@ -45,4 +52,7 @@ data class NoteEntity(
     val colorSpans: String? = null,
     // Emoji opcional elegido por el usuario para identificar la nota.
     val emoji: String? = null
-)
+) {
+    /** Fecha de creación efectiva: [createdAt] si existe, si no [timestamp]. */
+    fun creationMillis(): Long = if (createdAt > 0L) createdAt else timestamp
+}
