@@ -1,0 +1,3 @@
+headers = obinot_diagrams.h
+package = com.obinot.core.diagrams
+staticLibraries = libobinot_diagrams.a

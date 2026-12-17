@@ -57,6 +57,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import okio.Path.Companion.toPath
+import com.obinot.app.platform.ioDispatcher
 
 /**
  * Un mensaje dentro de la conversación del chat sobre la nota.
@@ -299,7 +300,7 @@ class ResultViewModel(
             return
         }
         val colorsSnapshot = labelColors.value
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             _isLoading.value = true
             _loadingMessage.value = strings.get("loading_generating_binot")
 
@@ -329,7 +330,7 @@ class ResultViewModel(
             onResult(false, strings.get("error_note_empty"))
             return
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             val success = exportNoteMarkdownToUri(context, currentNote, outputUri)
             launch(Dispatchers.Main) {
                 if (success) {
@@ -393,7 +394,7 @@ class ResultViewModel(
         if (currentNote == null) {
             onResult(false); return
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             try {
                 val newPath = replaceAudioFile(
                     context,
@@ -439,7 +440,7 @@ class ResultViewModel(
         val updatedNote = currentNote.copy(label = newLabelString, timestamp = platformNowMillis())
         _note.value = updatedNote
 
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             noteRepository.update(updatedNote)
             if (label.isNotBlank()) {
                 val sysNote = noteRepository.getSystemNoteSync()
@@ -592,7 +593,7 @@ class ResultViewModel(
             onResult(strings.get("error_no_audio_to_reanalyze"))
             return
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             try {
                 exportLocalFileToUri(context, path, uri)
                 launch(Dispatchers.Main) { onResult(strings.get("error_file_ready")) }
@@ -670,7 +671,7 @@ class ResultViewModel(
         _isExplaining.value = true
         _explainResult.value = null
 
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             try {
                 val provider = settingsRepository.aiProviderFlow.first()
                 val apiKeys = buildApiKeysMap(provider)
@@ -818,7 +819,7 @@ class ResultViewModel(
         _isLoading.value = true
         _error.value = null
 
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             val provider = settingsRepository.aiProviderFlow.first()
             val apiKeys = buildApiKeysMap(provider)
 
@@ -919,7 +920,7 @@ class ResultViewModel(
                         _note.value = updatedNote
                         noteRepository.update(updatedNote)
 
-                        launch(Dispatchers.IO) {
+                        launch(ioDispatcher) {
                             var noteWithTitle = updatedNote
                             try {
                                 noteWithTitle = generateTitleFromTranscript(updatedNote, transcript, provider) ?: updatedNote
@@ -1004,7 +1005,7 @@ class ResultViewModel(
         _processingFailed.value = false
         _loadingMessage.value = strings.get("loading_ai_structuring")
 
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             try {
                 val apiKeys = buildApiKeysMap(provider)
 
@@ -1198,7 +1199,7 @@ class ResultViewModel(
         _isChatSending.value = true
         persistChatHistory()
 
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             try {
                 val provider = settingsRepository.aiProviderFlow.first()
                 val apiKeys = buildApiKeysMap(provider)
@@ -1355,7 +1356,7 @@ class ResultViewModel(
     fun clearChat() {
         _chatMessages.value = emptyList()
         _isChatSending.value = false
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             val currentNote = _note.value ?: return@launch
             val updated = currentNote.copy(chatHistory = null)
             _note.value = updated
@@ -1374,7 +1375,7 @@ class ResultViewModel(
         val json = chatHistoryToJson(messages)
         val updated = currentNote.copy(chatHistory = json)
         _note.value = updated
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             noteRepository.update(updated)
         }
     }

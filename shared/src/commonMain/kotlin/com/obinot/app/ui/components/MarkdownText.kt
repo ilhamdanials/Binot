@@ -1,0 +1,1302 @@
+package com.obinot.app.ui.components
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.obinot.app.ui.theme.DuoCoralDark
+import com.obinot.app.ui.theme.DuoCoralLight
+import com.obinot.app.ui.theme.LocalIsDuoMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+// ============================================================
+// Data types
+// ============================================================
+
+data class HighlightItem(
+    val text: String,
+    val note: String,
+    val line: Int = -1,
+    val start: Int = -1,
+    val end: Int = -1
+)
+
+data class LineLayoutInfo(
+    val layoutResult: TextLayoutResult,
+    val boundsInWindow: Rect,
+    val renderedText: String,
+    val prefixLen: Int
+)
+
+sealed class MarkdownItem {
+    data class NativeLine(val text: String, val lineIndex: Int) : MarkdownItem()
+    data class MathBlock(val rawText: String, val startLineIndex: Int) : MarkdownItem()
+    data class MermaidBlock(val rawText: String, val startLineIndex: Int) : MarkdownItem()
+    data class CodeBlock(val code: String, val language: String?, val startLineIndex: Int) : MarkdownItem()
+    data class Table(val rows: List<List<String>>, val startLineIndex: Int) : MarkdownItem()
+}
+
+private fun MarkdownItem.lineKey(): Int = when (this) {
+    is MarkdownItem.NativeLine -> lineIndex
+    is MarkdownItem.MathBlock -> startLineIndex
+    is MarkdownItem.MermaidBlock -> startLineIndex
+    is MarkdownItem.CodeBlock -> startLineIndex
+    is MarkdownItem.Table -> startLineIndex
+}
+
+// ============================================================
+// Selection resolution
+// ============================================================
+
+private fun resolveRectToPosition(
+    rect: Rect,
+    selectedText: String,
+    registry: Map<Int, LineLayoutInfo>,
+    rawLines: List<String>
+): Triple<Int, Int, Int>? {
+    if (selectedText.isBlank()) return null
+    val anchor = Offset(rect.left, rect.center.y)
+    val info = registry.values.firstOrNull { it.boundsInWindow.let { b -> anchor.y in b.top..b.bottom } }
+        ?: registry.values.minByOrNull { lineInfo ->
+            val b = lineInfo.boundsInWindow
+            when {
+                anchor.y < b.top -> b.top - anchor.y
+                anchor.y > b.bottom -> anchor.y - b.bottom
+                else -> 0f
+            }
+        }
+        ?: return null
+
+    val lineIndex = registry.entries.firstOrNull { it.value === info }?.key ?: return null
+    val rawLine = rawLines.getOrNull(lineIndex) ?: return null
+
+    val localX = (anchor.x - info.boundsInWindow.left).coerceIn(0f, info.boundsInWindow.width)
+    val approxLocalOffset = info.layoutResult.getOffsetForPosition(
+        Offset(localX, info.boundsInWindow.height / 2f)
+    ).coerceIn(0, info.renderedText.length)
+    val approxRawOffset = (approxLocalOffset + info.prefixLen).coerceIn(0, rawLine.length)
+
+    val lowerLine = rawLine.lowercase()
+    val lowerSel = selectedText.lowercase()
+    var bestStart = -1
+    var bestDist = Int.MAX_VALUE
+    var searchFrom = 0
+    while (true) {
+        val idx = lowerLine.indexOf(lowerSel, searchFrom)
+        if (idx == -1) break
+        val dist = kotlin.math.abs(idx - approxRawOffset)
+        if (dist < bestDist) {
+            bestDist = dist
+            bestStart = idx
+        }
+        searchFrom = idx + 1
+    }
+    if (bestStart == -1) return null
+    return Triple(lineIndex, bestStart, bestStart + selectedText.length)
+}
+
+// ============================================================
+// Inline math — segment splitting & size estimation
+// ============================================================
+
+private enum class InlineSegmentKind { TEXT, MATH }
+
+private data class InlineSegment(
+    val kind: InlineSegmentKind,
+    val text: String
+)
+
+/**
+ * Divide una línea en segmentos alternando texto y math inline.
+ *
+ * Detecta `$...$` y `$$...$$` embebidos en texto. Aplica validación mínima
+ * al dólar simple para evitar falsos positivos (precios como "$100").
+ *
+ * Los `$$...$$` se aceptan siempre. Los `$...$` deben cumplir:
+ *   - No empezar ni terminar con espacio.
+ *   - No contener doble espacio.
+ *   - Longitud máxima de 80 caracteres.
+ */
+private val INLINE_MATH_PATTERN = Regex("""\\\(([^)\n]+?)\\\)|\\\[([^\]\n]+?)\\\]|\$\$([^$\n]+?)\$\$|(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)""")
+private val HORIZONTAL_RULE_REGEX = Regex("^(---|\\*\\*\\*|___)$")
+private val NUMBERED_LIST_REGEX = Regex("^[0-9]+\\.\\s.*")
+private val TABLE_SEPARATOR_REGEX = Regex("\\|[-:]+(\\|[-:]+)+\\|")
+private val INLINE_MARKUP_REGEX = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_|`([^`]+)`")
+
+private fun splitInlineMathSegments(line: String): List<InlineSegment> {
+    val pattern = INLINE_MATH_PATTERN
+    val segments = mutableListOf<InlineSegment>()
+    var cursor = 0
+
+    for (match in pattern.findAll(line)) {
+        // 4 posibles grupos: (1) \(...\), (2) \[...\], (3) $$...$$, (4) $...$
+        val parenInline = match.groups[1]
+        val bracketInline = match.groups[2]
+        val doubleDollar = match.groups[3]
+        val singleDollar = match.groups[4]
+
+        val content = when {
+            parenInline != null -> parenInline.value
+            bracketInline != null -> bracketInline.value
+            doubleDollar != null -> doubleDollar.value
+            singleDollar != null -> singleDollar.value
+            else -> continue
+        }
+
+        // Validación: para los delimitadores no-$ (que son inequívocos, un
+        // humano los escribió a propósito), aceptamos siempre que no estén
+        // vacíos. Para $...$ mantenemos las heurísticas anti-falsos-positivos
+        // porque "$100" es un precio, no math.
+        val isExplicit = parenInline != null || bracketInline != null
+        val valid = if (isExplicit || doubleDollar != null) {
+            content.isNotBlank()
+        } else {
+            content.isNotBlank()
+                && !content.startsWith(" ")
+                && !content.endsWith(" ")
+                && !content.contains("  ")
+                && content.length <= 80
+        }
+        if (!valid) continue
+
+        if (match.range.first > cursor) {
+            val before = line.substring(cursor, match.range.first)
+            if (before.isNotEmpty()) {
+                segments.add(InlineSegment(InlineSegmentKind.TEXT, before))
+            }
+        }
+        segments.add(InlineSegment(InlineSegmentKind.MATH, content))
+        cursor = match.range.last + 1
+    }
+
+    if (cursor < line.length) {
+        val after = line.substring(cursor)
+        if (after.isNotEmpty()) {
+            segments.add(InlineSegment(InlineSegmentKind.TEXT, after))
+        }
+    }
+
+    return segments.ifEmpty { listOf(InlineSegment(InlineSegmentKind.TEXT, line)) }
+}
+
+/**
+ * Estima el ancho y alto de una fórmula inline en `em`.
+ *
+ * Heurística basada en la cantidad de "unidades" del LaTeX. No es perfecta,
+ * pero da un placeholder de tamaño razonable para que el `Text` calcule el
+ * layout sin tener que esperar a que el `RaTeXView` se mida.
+ */
+private fun estimateInlineMathSize(latex: String): Pair<Float, Float> {
+    var units = 0
+    var i = 0
+    while (i < latex.length) {
+        val c = latex[i]
+        when {
+            c == '\\' -> {
+                i++
+                while (i < latex.length && latex[i].isLetter()) i++
+                units += 1
+            }
+            c.isWhitespace() -> i++
+            c == '{' || c == '}' -> i++
+            else -> {
+                units += 1
+                i++
+            }
+        }
+    }
+    val width = (units * 0.90f).coerceIn(0.9f, 24f)
+    val extraHeight = when {
+        latex.contains("\\frac") || latex.contains("\\dfrac") || latex.contains("\\tfrac") -> 1.0f
+        latex.contains("\\sum") || latex.contains("\\int") || latex.contains("\\prod") -> 0.7f
+        latex.contains("\\sqrt") -> 0.5f
+        else -> 0.2f
+    }
+    val height = 1.9f + extraHeight
+    return width to height
+}
+
+// ============================================================
+// Markdown parser
+// ============================================================
+
+/**
+ * Caché en memoria del parseo de Markdown (clave = texto completo).
+ * Evita re-parsear al volver a abrir una nota o al recomponer.
+ */
+private object MarkdownParseCache {
+    private const val MAX_ENTRIES = 12
+    private val lock = com.obinot.app.data.providers.PlatformLock()
+    private val cache = LinkedHashMap<String, List<MarkdownItem>>()
+
+    fun get(text: String): List<MarkdownItem>? {
+        lock.lock()
+        try {
+            val value = cache.remove(text) ?: return null
+            cache[text] = value // LRU: reinsert as most recently used
+            return value
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    fun put(text: String, items: List<MarkdownItem>) {
+        lock.lock()
+        try {
+            cache.remove(text)
+            cache[text] = items
+            while (cache.size > MAX_ENTRIES) {
+                cache.remove(cache.keys.first())
+            }
+        } finally {
+            lock.unlock()
+        }
+    }
+}
+
+private fun parseMarkdownItems(lines: List<String>): List<MarkdownItem> {
+    val items = mutableListOf<MarkdownItem>()
+    var i = 0
+
+    while (i < lines.size) {
+        val line = lines[i]
+        val trimmed = line.trim()
+
+        if (
+            trimmed.startsWith("```") &&
+            trimmed.removePrefix("```").trim().substringBefore(' ').lowercase() == "mermaid"
+        ) {
+            val startIndex = i
+            val content = StringBuilder()
+            i++
+            while (i < lines.size && !lines[i].trim().startsWith("```")) {
+                if (content.isNotEmpty()) content.append("\n")
+                content.append(lines[i])
+                i++
+            }
+            if (i < lines.size) i++
+            val diagramSource = content.toString().trim()
+            if (diagramSource.isNotEmpty()) {
+                items.add(MarkdownItem.MermaidBlock(diagramSource, startIndex))
+            }
+            continue
+        }
+
+        if (trimmed.startsWith("```")) {
+            val startIndex = i
+            val language = trimmed.removePrefix("```").trim().ifBlank { null }
+            val code = StringBuilder()
+            i++
+            while (i < lines.size && !lines[i].trim().startsWith("```")) {
+                if (code.isNotEmpty()) code.append("\n")
+                code.append(lines[i])
+                i++
+            }
+            if (i < lines.size) i++
+            items.add(MarkdownItem.CodeBlock(code.toString(), language, startIndex))
+            continue
+        }
+
+        if (trimmed.startsWith("$$")) {
+            val startIndex = i
+            if (trimmed.length > 2 && trimmed.endsWith("$$")) {
+                items.add(MarkdownItem.MathBlock(line, startIndex))
+                i++
+                continue
+            }
+            val content = StringBuilder(line)
+            i++
+            while (i < lines.size) {
+                content.append("\n").append(lines[i])
+                if (lines[i].trim().endsWith("$$")) {
+                    i++
+                    break
+                }
+                i++
+            }
+            items.add(MarkdownItem.MathBlock(content.toString(), startIndex))
+            continue
+        }
+
+        // LaTeX estándar: \[...\] como bloque (puede ocupar varias líneas).
+        if (trimmed.startsWith("\\[")) {
+            val startIndex = i
+            if (trimmed.length > 4 && trimmed.endsWith("\\]")) {
+                items.add(MarkdownItem.MathBlock(line, startIndex))
+                i++
+                continue
+            }
+            val content = StringBuilder(line)
+            i++
+            while (i < lines.size) {
+                content.append("\n").append(lines[i])
+                if (lines[i].trim().endsWith("\\]")) {
+                    i++
+                    break
+                }
+                i++
+            }
+            items.add(MarkdownItem.MathBlock(content.toString(), startIndex))
+            continue
+        }
+
+        if (trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.length > 1) {
+            val startIndex = i
+            val tableLines = mutableListOf<String>()
+            while (i < lines.size) {
+                val t = lines[i].trim()
+                if (t.startsWith("|") && t.endsWith("|") && t.length > 1) {
+                    tableLines.add(t)
+                    i++
+                } else break
+            }
+            val rows = tableLines
+                .filterIndexed { idx, l ->
+                    !(idx == 1 && l.replace(" ", "").matches(TABLE_SEPARATOR_REGEX))
+                }
+                .map { row ->
+                    row.removePrefix("|").removeSuffix("|").split("|").map { it.trim() }
+                }
+            if (rows.isNotEmpty()) {
+                items.add(MarkdownItem.Table(rows, startIndex))
+            }
+            continue
+        }
+
+        items.add(MarkdownItem.NativeLine(line, i))
+        i++
+    }
+
+    return items
+}
+
+// ============================================================
+// Main component
+// ============================================================
+
+@Composable
+fun MarkdownText(
+    text: String,
+    scrollState: ScrollState,
+    highlightsInfo: String? = null,
+    onSavedHighlightClick: (text: String, note: String, line: Int, start: Int, end: Int) -> Unit = { _, _, _, _, _ -> },
+    onResolveSelection: (resolver: (Rect, String) -> Triple<Int, Int, Int>?) -> Unit = {},
+    highlightQuery: String = "",
+    onCheckboxToggle: (Int) -> Unit = {},
+    onMathCopy: (String) -> Unit = {},
+    fontFamily: FontFamily = FontFamily.SansSerif,
+    linePositions: SnapshotStateMap<Int, Int>? = null,
+    enableScroll: Boolean = true,
+    compact: Boolean = false,
+    topPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    footer: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val uriHandler = LocalUriHandler.current
+
+    val lines = remember(text) { text.split("\n") }
+    val parsedItemsState = produceState<List<MarkdownItem>?>(
+        initialValue = MarkdownParseCache.get(text),
+        key1 = text
+    ) {
+        val cached = MarkdownParseCache.get(text)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        val parsed = withContext(Dispatchers.Default) { parseMarkdownItems(lines) }
+        MarkdownParseCache.put(text, parsed)
+        value = parsed
+    }
+    val markdownItems = parsedItemsState.value
+
+    val savedHighlights = remember(highlightsInfo) { parseHighlights(highlightsInfo) }
+
+    val isDuoMode = LocalIsDuoMode.current
+    val isLightScheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val duoCoral = if (isLightScheme) DuoCoralLight else DuoCoralDark
+    val highlightBgColor = MaterialTheme.colorScheme.tertiaryContainer
+    val highlightTextColor = MaterialTheme.colorScheme.onTertiaryContainer
+
+    val lineRegistry = remember { mutableMapOf<Int, LineLayoutInfo>() }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            lineRegistry.clear()
+        }
+    }
+
+    LaunchedEffect(text) {
+        onResolveSelection { rect, selectedText ->
+            resolveRectToPosition(rect, selectedText, lineRegistry, lines)
+        }
+    }
+
+    val columnModifier = if (enableScroll) {
+        modifier.verticalScroll(scrollState).padding(horizontal = 12.dp)
+    } else {
+        modifier.padding(horizontal = 2.dp)
+    }
+
+    Column(modifier = columnModifier) {
+        if (!compact) {
+            Spacer(modifier = Modifier.height(8.dp + topPadding))
+        }
+
+        markdownItems?.forEach { item ->
+            val lineKey = item.lineKey()
+
+            key(lineKey) {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val y = coords.positionInParent().y.toInt()
+                        if (linePositions?.get(lineKey) != y) linePositions?.set(lineKey, y)
+                    }
+                ) {
+                    when (item) {
+                    is MarkdownItem.MathBlock -> {
+                        val latexContent = item.rawText
+                            .trim()
+                            .removePrefix("$$").removeSuffix("$$")
+                            .removePrefix("\\[").removeSuffix("\\]")
+                            .trim()
+                        RaTeXBlockMath(
+                            latex = latexContent,
+                            textColor = MaterialTheme.colorScheme.onBackground,
+                            fontSizeDp = 18f,
+                            onCopy = { onMathCopy(latexContent) },
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
+
+                    is MarkdownItem.MermaidBlock -> {
+                        MermaidDiagram(
+                            mermaidContent = item.rawText,
+                            modifier = Modifier.padding(bottom = 16.dp)
+                        )
+                    }
+
+                    is MarkdownItem.CodeBlock -> {
+                        CodeBlockView(
+                            code = item.code,
+                            language = item.language,
+                            fontFamily = fontFamily
+                        )
+                    }
+
+                    is MarkdownItem.Table -> {
+                        TableView(
+                            rows = item.rows,
+                            fontFamily = fontFamily
+                        )
+                    }
+
+                    is MarkdownItem.NativeLine -> {
+                        val lineIndex = item.lineIndex
+                        val line = item.text
+                        val indentSpaces = line.takeWhile { it == ' ' || it == '\t' }.length
+                        val trimmedLine = line.trimStart()
+
+                        val lineHighlights = remember(savedHighlights, lineIndex) {
+                            savedHighlights.filter { it.line == lineIndex }
+                        }
+                        val legacyHighlights = remember(savedHighlights) {
+                            savedHighlights.filter { it.start < 0 }
+                        }
+
+                        when {
+                            HORIZONTAL_RULE_REGEX.matches(trimmedLine) -> {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 16.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                )
+                            }
+
+                            trimmedLine.startsWith("# ") -> {
+                                Text(
+                                    text = trimmedLine.removePrefix("# ").trim(),
+                                    style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.displaySmall).copy(fontFamily = fontFamily),
+                                    color = if (isDuoMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                                    modifier = if (compact) Modifier.padding(top = 8.dp, bottom = 4.dp) else Modifier.padding(top = 32.dp, bottom = 16.dp)
+                                )
+                            }
+                            trimmedLine.startsWith("## ") -> {
+                                Text(
+                                    text = trimmedLine.removePrefix("## ").trim(),
+                                    style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineMedium).copy(fontFamily = fontFamily),
+                                    color = if (isDuoMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+                                    modifier = if (compact) Modifier.padding(top = 6.dp, bottom = 3.dp) else Modifier.padding(top = 24.dp, bottom = 12.dp)
+                                )
+                            }
+                            trimmedLine.startsWith("### ") -> {
+                                Text(
+                                    text = trimmedLine.removePrefix("### ").trim(),
+                                    style = (if (compact) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge).copy(fontFamily = fontFamily),
+                                    color = if (isDuoMode) duoCoral else MaterialTheme.colorScheme.tertiary,
+                                    modifier = if (compact) Modifier.padding(top = 4.dp, bottom = 2.dp) else Modifier.padding(top = 16.dp, bottom = 8.dp)
+                                )
+                            }
+
+                            trimmedLine.startsWith("> ") || trimmedLine == ">" -> {
+                                BlockQuoteLine(
+                                    text = trimmedLine.removePrefix(">").trimStart(),
+                                    lineIndex = lineIndex,
+                                    highlightQuery = highlightQuery,
+                                    lineHighlights = lineHighlights,
+                                    legacyHighlights = legacyHighlights,
+                                    onSavedHighlightClick = onSavedHighlightClick,
+                                    highlightBgColor = highlightBgColor,
+                                    highlightTextColor = highlightTextColor,
+                                    fontFamily = fontFamily,
+                                    lineRegistry = lineRegistry
+                                )
+                            }
+
+                            trimmedLine.startsWith("- [ ]") ||
+                            trimmedLine.startsWith("- [x]") ||
+                            trimmedLine.startsWith("- [X]") -> {
+                                val isChecked = trimmedLine.startsWith("- [x]") || trimmedLine.startsWith("- [X]")
+                                val checklistContent = trimmedLine
+                                    .removePrefix("- [ ]")
+                                    .removePrefix("- [x]")
+                                    .removePrefix("- [X]")
+                                    .trimStart()
+                                val paddingStart = 8.dp + (indentSpaces * 6).dp
+                                Row(
+                                    modifier = Modifier.padding(start = paddingStart, top = 2.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = isChecked,
+                                        onCheckedChange = { onCheckboxToggle(lineIndex) },
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    BasicMarkdownLine(
+                                        text = checklistContent,
+                                        lineIndex = lineIndex,
+                                        prefixLen = 0,
+                                        highlightQuery = highlightQuery,
+                                        lineHighlights = lineHighlights,
+                                        legacyHighlights = legacyHighlights,
+                                        onSavedHighlightClick = onSavedHighlightClick,
+                                        highlightBgColor = highlightBgColor,
+                                        highlightTextColor = highlightTextColor,
+                                        fontFamily = fontFamily,
+                                        lineRegistry = lineRegistry,
+                                        uriHandler = uriHandler,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+
+                            trimmedLine.startsWith("- ") || trimmedLine.startsWith("* ") -> {
+                                val paddingStart = 16.dp + (indentSpaces * 6).dp
+                                val prefixLen = indentSpaces + 2
+                                Row(modifier = Modifier.padding(start = paddingStart, top = 8.dp, bottom = 8.dp)) {
+                                    Text(
+                                        text = if (indentSpaces > 0) "◦" else "•",
+                                        modifier = Modifier.width(24.dp),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                    BasicMarkdownLine(
+                                        text = trimmedLine.substring(2).trim(),
+                                        lineIndex = lineIndex,
+                                        prefixLen = prefixLen,
+                                        highlightQuery = highlightQuery,
+                                        lineHighlights = lineHighlights,
+                                        legacyHighlights = legacyHighlights,
+                                        onSavedHighlightClick = onSavedHighlightClick,
+                                        highlightBgColor = highlightBgColor,
+                                        highlightTextColor = highlightTextColor,
+                                        fontFamily = fontFamily,
+                                        lineRegistry = lineRegistry,
+                                        uriHandler = uriHandler,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+
+                            NUMBERED_LIST_REGEX.matches(trimmedLine) -> {
+                                val dotIndex = trimmedLine.indexOf(".")
+                                val number = trimmedLine.substring(0, dotIndex + 1)
+                                val content = trimmedLine.substring(dotIndex + 1).trim()
+                                val paddingStart = 16.dp + (indentSpaces * 6).dp
+                                val contentStartInTrimmed = trimmedLine.indexOf(content, dotIndex + 1)
+                                val prefixLen = indentSpaces + (if (contentStartInTrimmed >= 0) contentStartInTrimmed else dotIndex + 1)
+
+                                Row(modifier = Modifier.padding(start = paddingStart, top = 8.dp, bottom = 8.dp)) {
+                                    Text(
+                                        text = number,
+                                        modifier = Modifier.width(32.dp),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                    BasicMarkdownLine(
+                                        text = content,
+                                        lineIndex = lineIndex,
+                                        prefixLen = prefixLen,
+                                        highlightQuery = highlightQuery,
+                                        lineHighlights = lineHighlights,
+                                        legacyHighlights = legacyHighlights,
+                                        onSavedHighlightClick = onSavedHighlightClick,
+                                        highlightBgColor = highlightBgColor,
+                                        highlightTextColor = highlightTextColor,
+                                        fontFamily = fontFamily,
+                                        lineRegistry = lineRegistry,
+                                        uriHandler = uriHandler,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+
+                            trimmedLine.isBlank() -> Spacer(modifier = Modifier.height(16.dp))
+
+                            else -> BasicMarkdownLine(
+                                text = trimmedLine,
+                                lineIndex = lineIndex,
+                                prefixLen = indentSpaces,
+                                highlightQuery = highlightQuery,
+                                lineHighlights = lineHighlights,
+                                legacyHighlights = legacyHighlights,
+                                onSavedHighlightClick = onSavedHighlightClick,
+                                highlightBgColor = highlightBgColor,
+                                highlightTextColor = highlightTextColor,
+                                fontFamily = fontFamily,
+                                lineRegistry = lineRegistry,
+                                uriHandler = uriHandler,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                        }
+                    }
+                }
+                }
+            }
+        }
+
+        footer?.invoke()
+
+        if (!compact) {
+            Spacer(modifier = Modifier.height(40.dp))
+        }
+    }
+}
+
+// ============================================================
+// Code block & Table renderers
+// ============================================================
+
+@Composable
+private fun CodeBlockView(
+    code: String,
+    language: String?,
+    fontFamily: FontFamily
+) {
+    val isDuoMode = LocalIsDuoMode.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .border(
+                width = 1.dp,
+                color = if (isDuoMode) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                shape = RoundedCornerShape(12.dp)
+            )
+    ) {
+        if (!language.isNullOrBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Text(
+                    text = language.lowercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isDuoMode) MaterialTheme.colorScheme.tertiary
+                            else MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+        }
+        Text(
+            text = code,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                lineHeight = 22.sp
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        )
+    }
+}
+
+@Composable
+private fun TableView(
+    rows: List<List<String>>,
+    fontFamily: FontFamily
+) {
+    if (rows.isEmpty()) return
+    val columnCount = rows.maxOf { it.size }
+    if (columnCount == 0) return
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(12.dp)
+            )
+    ) {
+        rows.forEachIndexed { rowIndex, row ->
+            val isHeader = rowIndex == 0
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (isHeader) MaterialTheme.colorScheme.surfaceVariant
+                        else Color.Transparent
+                    )
+                    .padding(vertical = 10.dp)
+            ) {
+                repeat(columnCount) { colIndex ->
+                    val cell = row.getOrNull(colIndex) ?: ""
+                    Text(
+                        text = cell,
+                        style = if (isHeader)
+                            MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                        else
+                            MaterialTheme.typography.bodyMedium,
+                        color = if (isHeader)
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        else
+                            MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 10.dp),
+                        maxLines = 3
+                    )
+                    if (colIndex < columnCount - 1) {
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        )
+                    }
+                }
+            }
+            if (rowIndex < rows.size - 1) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockQuoteLine(
+    text: String,
+    lineIndex: Int,
+    highlightQuery: String,
+    lineHighlights: List<HighlightItem>,
+    legacyHighlights: List<HighlightItem>,
+    onSavedHighlightClick: (text: String, note: String, line: Int, start: Int, end: Int) -> Unit,
+    highlightBgColor: Color,
+    highlightTextColor: Color,
+    fontFamily: FontFamily,
+    lineRegistry: MutableMap<Int, LineLayoutInfo>
+) {
+    val uriHandler = LocalUriHandler.current
+    val isDuoMode = LocalIsDuoMode.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .heightIn(min = 24.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(
+                    if (isDuoMode) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.9f)
+                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                )
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        BasicMarkdownLine(
+            text = text,
+            lineIndex = lineIndex,
+            prefixLen = 2,
+            highlightQuery = highlightQuery,
+            lineHighlights = lineHighlights,
+            legacyHighlights = legacyHighlights,
+            onSavedHighlightClick = onSavedHighlightClick,
+            highlightBgColor = highlightBgColor,
+            highlightTextColor = highlightTextColor,
+            fontFamily = fontFamily,
+            lineRegistry = lineRegistry,
+            uriHandler = uriHandler,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+// ============================================================
+// Basic line renderer — inline math via InlineTextContent
+// ============================================================
+
+@Composable
+fun BasicMarkdownLine(
+    text: String,
+    lineIndex: Int,
+    prefixLen: Int,
+    highlightQuery: String,
+    lineHighlights: List<HighlightItem>,
+    legacyHighlights: List<HighlightItem>,
+    onSavedHighlightClick: (text: String, note: String, line: Int, start: Int, end: Int) -> Unit,
+    highlightBgColor: Color,
+    highlightTextColor: Color,
+    fontFamily: FontFamily,
+    lineRegistry: MutableMap<Int, LineLayoutInfo>,
+    uriHandler: androidx.compose.ui.platform.UriHandler,
+    modifier: Modifier = Modifier
+) {
+    val hasInlineMath = remember(text) {
+        INLINE_MATH_PATTERN.containsMatchIn(text)
+    }
+
+    if (hasInlineMath) {
+        InlineMathMarkdownLine(
+            text = text,
+            lineIndex = lineIndex,
+            prefixLen = prefixLen,
+            highlightQuery = highlightQuery,
+            lineHighlights = lineHighlights,
+            legacyHighlights = legacyHighlights,
+            onSavedHighlightClick = onSavedHighlightClick,
+            highlightBgColor = highlightBgColor,
+            highlightTextColor = highlightTextColor,
+            fontFamily = fontFamily,
+            lineRegistry = lineRegistry,
+            uriHandler = uriHandler,
+            modifier = modifier
+        )
+        return
+    }
+
+    val isDuoMode = LocalIsDuoMode.current
+    val scheme = MaterialTheme.colorScheme
+    val linkColor = if (isDuoMode) scheme.secondary else scheme.primary
+    val boldColor = scheme.primary
+    val emphasisColor = if (isDuoMode) scheme.tertiary else scheme.secondary
+    val inlineCodeBg = if (isDuoMode) scheme.tertiaryContainer else scheme.surfaceVariant
+    val inlineCodeText = if (isDuoMode) scheme.onTertiaryContainer else scheme.onSurfaceVariant
+    val searchHighlightBg = scheme.secondaryContainer
+    val searchHighlightText = scheme.onSecondaryContainer
+    val annotatedString = remember(
+        text, lineHighlights, legacyHighlights, highlightQuery,
+        highlightBgColor, highlightTextColor,
+        linkColor, boldColor, emphasisColor, inlineCodeBg, inlineCodeText,
+        searchHighlightBg, searchHighlightText
+    ) {
+        buildAnnotatedString {
+            val pattern = INLINE_MARKUP_REGEX
+            var currentIndex = 0
+            val matches = pattern.findAll(text)
+
+            for (match in matches) {
+                append(text.substring(currentIndex, match.range.first))
+                when {
+                    match.groups[1] != null && match.groups[2] != null -> {
+                        val linkText = match.groups[1]!!.value
+                        val linkUrl = match.groups[2]!!.value
+                        withLink(
+                            LinkAnnotation.Url(
+                                url = linkUrl,
+                                styles = TextLinkStyles(
+                                    style = SpanStyle(
+                                        color = linkColor,
+                                        textDecoration = TextDecoration.Underline
+                                    )
+                                ),
+                                linkInteractionListener = {
+                                    try { uriHandler.openUri(linkUrl) } catch (_: Exception) {}
+                                }
+                            )
+                        ) {
+                            append(linkText)
+                        }
+                    }
+                    match.groups[3] != null -> {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) {
+                            append(match.groups[3]!!.value)
+                        }
+                    }
+                    match.groups[4] != null -> {
+                        withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) {
+                            append(match.groups[4]!!.value)
+                        }
+                    }
+                    match.groups[5] != null -> {
+                        withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) {
+                            append(match.groups[5]!!.value)
+                        }
+                    }
+                    match.groups[6] != null -> {
+                        withStyle(
+                            SpanStyle(
+                                background = inlineCodeBg,
+                                color = inlineCodeText,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        ) {
+                            append(match.groups[6]!!.value)
+                        }
+                    }
+                }
+                currentIndex = match.range.last + 1
+            }
+            append(text.substring(currentIndex))
+
+            val plainString = this.toAnnotatedString().text
+            val plainLength = plainString.length
+
+            lineHighlights.forEach { item ->
+                val localStart = item.start - prefixLen
+                val localEnd = item.end - prefixLen
+                if (localStart in 0 until plainLength && localEnd in (localStart + 1)..plainLength) {
+                    addStyle(
+                        style = SpanStyle(background = highlightBgColor, color = highlightTextColor, fontWeight = FontWeight.SemiBold),
+                        start = localStart,
+                        end = localEnd
+                    )
+                    addStringAnnotation(
+                        tag = "SAVED_HIGHLIGHT",
+                        annotation = "${item.text}@@KEY@@${item.line}:${item.start}:${item.end}",
+                        start = localStart,
+                        end = localEnd
+                    )
+                }
+            }
+
+            val plainLower = plainString.lowercase()
+            legacyHighlights.forEach { item ->
+                val wordLower = item.text.lowercase()
+                if (wordLower.isBlank()) return@forEach
+                var startIndex = plainLower.indexOf(wordLower)
+                while (startIndex >= 0) {
+                    addStyle(
+                        style = SpanStyle(background = highlightBgColor, color = highlightTextColor, fontWeight = FontWeight.SemiBold),
+                        start = startIndex,
+                        end = startIndex + wordLower.length
+                    )
+                    addStringAnnotation(
+                        tag = "SAVED_HIGHLIGHT",
+                        annotation = "${item.text}@@KEY@@legacy:${item.text}",
+                        start = startIndex,
+                        end = startIndex + wordLower.length
+                    )
+                    startIndex = plainLower.indexOf(wordLower, startIndex + 1)
+                }
+            }
+
+            if (highlightQuery.isNotBlank()) {
+                val queryLower = highlightQuery.lowercase()
+                var startIndex = plainLower.indexOf(queryLower)
+                while (startIndex >= 0) {
+                    addStyle(
+                        style = SpanStyle(background = searchHighlightBg, color = searchHighlightText),
+                        start = startIndex,
+                        end = startIndex + queryLower.length
+                    )
+                    startIndex = plainLower.indexOf(queryLower, startIndex + 1)
+                }
+            }
+        }
+    }
+
+    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var windowBounds by remember { mutableStateOf<Rect?>(null) }
+
+    LaunchedEffect(textLayoutResult, windowBounds, text) {
+        val layout = textLayoutResult
+        val bounds = windowBounds
+        if (layout != null && bounds != null) {
+            lineRegistry[lineIndex] = LineLayoutInfo(
+                layoutResult = layout,
+                boundsInWindow = bounds,
+                renderedText = text,
+                prefixLen = prefixLen
+            )
+        }
+    }
+
+    Text(
+        text = annotatedString,
+        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp, fontFamily = fontFamily),
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = modifier
+            .onGloballyPositioned { coordinates ->
+                windowBounds = coordinates.boundsInWindow()
+            }
+            .pointerInput(annotatedString) {
+                detectTapGestures { pos ->
+                    textLayoutResult?.let { layoutResult ->
+                        val offset = layoutResult.getOffsetForPosition(pos)
+                        val noteByKey = mutableMapOf<String, String>()
+                        lineHighlights.forEach { noteByKey["${it.line}:${it.start}:${it.end}"] = it.note }
+                        legacyHighlights.forEach { noteByKey["legacy:${it.text}"] = it.note }
+                        annotatedString.getStringAnnotations(tag = "SAVED_HIGHLIGHT", start = offset, end = offset)
+                            .firstOrNull()?.let { annotation ->
+                                val parts = annotation.item.split("@@KEY@@")
+                                val word = parts.getOrElse(0) { "" }
+                                val key = parts.getOrNull(1) ?: "legacy:$word"
+                                val note = noteByKey[key] ?: ""
+                                if (key.startsWith("legacy:")) {
+                                    onSavedHighlightClick(word, note, -1, -1, -1)
+                                } else {
+                                    val keyParts = key.split(":")
+                                    val kLine = keyParts.getOrNull(0)?.toIntOrNull() ?: -1
+                                    val kStart = keyParts.getOrNull(1)?.toIntOrNull() ?: -1
+                                    val kEnd = keyParts.getOrNull(2)?.toIntOrNull() ?: -1
+                                    onSavedHighlightClick(word, note, kLine, kStart, kEnd)
+                                }
+                            }
+                    }
+                }
+            },
+        onTextLayout = { textLayoutResult = it }
+    )
+}
+
+// ============================================================
+// Inline math line — InlineTextContent + RaTeXView (displayMode = false)
+// ============================================================
+
+@Composable
+private fun InlineMathMarkdownLine(
+    text: String,
+    lineIndex: Int,
+    prefixLen: Int,
+    highlightQuery: String,
+    lineHighlights: List<HighlightItem>,
+    legacyHighlights: List<HighlightItem>,
+    onSavedHighlightClick: (text: String, note: String, line: Int, start: Int, end: Int) -> Unit,
+    highlightBgColor: Color,
+    highlightTextColor: Color,
+    fontFamily: FontFamily,
+    lineRegistry: MutableMap<Int, LineLayoutInfo>,
+    uriHandler: androidx.compose.ui.platform.UriHandler,
+    modifier: Modifier = Modifier
+) {
+    val segments = remember(text) { splitInlineMathSegments(text) }
+    val isDuoMode = LocalIsDuoMode.current
+    val scheme = MaterialTheme.colorScheme
+    val textColor = scheme.onBackground
+    val linkColor = if (isDuoMode) scheme.secondary else scheme.primary
+    val boldColor = scheme.primary
+    val emphasisColor = if (isDuoMode) scheme.tertiary else scheme.secondary
+    val inlineCodeBg = if (isDuoMode) scheme.tertiaryContainer else scheme.surfaceVariant
+    val inlineCodeText = if (isDuoMode) scheme.onTertiaryContainer else scheme.onSurfaceVariant
+
+    val inlineContent = remember(segments, textColor) {
+        buildMap<String, InlineTextContent> {
+            segments.forEachIndexed { idx, seg ->
+                if (seg.kind == InlineSegmentKind.MATH) {
+                    val id = "inline_math_${lineIndex}_$idx"
+                    val (wEm, hEm) = estimateInlineMathSize(seg.text)
+                    put(id, InlineTextContent(
+                        placeholder = Placeholder(
+                            width = wEm.em,
+                            height = hEm.em,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                        )
+                    ) { _ ->
+                        RaTeXInlineMath(
+                            latex = seg.text,
+                            textColor = textColor,
+                            fontSizeDp = 18f
+                        )
+                    })
+                }
+            }
+        }
+    }
+
+    val annotatedString = remember(
+        segments, lineHighlights, legacyHighlights, highlightQuery,
+        highlightBgColor, highlightTextColor, textColor,
+        linkColor, boldColor, emphasisColor, inlineCodeBg, inlineCodeText
+    ) {
+        buildAnnotatedString {
+            segments.forEachIndexed { idx, seg ->
+                when (seg.kind) {
+                    InlineSegmentKind.TEXT -> {
+                        val pattern = INLINE_MARKUP_REGEX
+                        var currentIndex = 0
+                        val matches = pattern.findAll(seg.text)
+                        for (match in matches) {
+                            append(seg.text.substring(currentIndex, match.range.first))
+                            when {
+                                match.groups[1] != null && match.groups[2] != null -> {
+                                    val linkText = match.groups[1]!!.value
+                                    val linkUrl = match.groups[2]!!.value
+                                    withLink(
+                                        LinkAnnotation.Url(
+                                            url = linkUrl,
+                                            styles = TextLinkStyles(
+                                                style = SpanStyle(
+                                                    color = linkColor,
+                                                    textDecoration = TextDecoration.Underline
+                                                )
+                                            ),
+                                            linkInteractionListener = {
+                                                try { uriHandler.openUri(linkUrl) } catch (_: Exception) {}
+                                            }
+                                        )
+                                    ) {
+                                        append(linkText)
+                                    }
+                                }
+                                match.groups[3] != null -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) { append(match.groups[3]!!.value) }
+                                match.groups[4] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) { append(match.groups[4]!!.value) }
+                                match.groups[5] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) { append(match.groups[5]!!.value) }
+                                match.groups[6] != null -> withStyle(
+                                    SpanStyle(
+                                        background = inlineCodeBg,
+                                        color = inlineCodeText,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                ) { append(match.groups[6]!!.value) }
+                            }
+                            currentIndex = match.range.last + 1
+                        }
+                        append(seg.text.substring(currentIndex))
+                    }
+                    InlineSegmentKind.MATH -> {
+                        val id = "inline_math_${lineIndex}_$idx"
+                        appendInlineContent(id, alternateText = seg.text)
+                    }
+                }
+            }
+
+            val plainString = this.toAnnotatedString().text
+            val plainLength = plainString.length
+
+            lineHighlights.forEach { item ->
+                val localStart = item.start - prefixLen
+                val localEnd = item.end - prefixLen
+                if (localStart in 0 until plainLength && localEnd in (localStart + 1)..plainLength) {
+                    addStyle(
+                        style = SpanStyle(background = highlightBgColor, color = highlightTextColor, fontWeight = FontWeight.SemiBold),
+                        start = localStart,
+                        end = localEnd
+                    )
+                }
+            }
+        }
+    }
+
+    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var windowBounds by remember { mutableStateOf<Rect?>(null) }
+
+    LaunchedEffect(textLayoutResult, windowBounds, text) {
+        val layout = textLayoutResult
+        val bounds = windowBounds
+        if (layout != null && bounds != null) {
+            lineRegistry[lineIndex] = LineLayoutInfo(
+                layoutResult = layout,
+                boundsInWindow = bounds,
+                renderedText = text,
+                prefixLen = prefixLen
+            )
+        }
+    }
+
+    Text(
+        text = annotatedString,
+        inlineContent = inlineContent,
+        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp, fontFamily = fontFamily),
+        color = textColor,
+        modifier = modifier
+            .onGloballyPositioned { coordinates ->
+                windowBounds = coordinates.boundsInWindow()
+            },
+        onTextLayout = { textLayoutResult = it }
+    )
+}

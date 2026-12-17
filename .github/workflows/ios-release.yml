@@ -1,11 +1,9 @@
 name: iOS release (TestFlight)
 
-# Runs on version tags. It only uploads when Apple signing secrets are
-# configured; otherwise it succeeds with a warning (see docs/IOS_RELEASE.md).
+# Manual only: unsigned iOS releases are built in Codemagic (mac_mini_m2) and
+# attached to the GitHub Release by release.yml. Tags intentionally do not
+# trigger this workflow to avoid long GitHub macOS runner queues.
 on:
-  push:
-    tags:
-      - 'v*.*.*'
   workflow_dispatch:
 
 concurrency:
@@ -51,7 +49,8 @@ jobs:
         if: steps.signing.outputs.enabled == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+          # arm64 only: Compose Multiplatform 1.13 has no iosX64 artifacts.
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
 
       - name: Rust cache
         if: steps.signing.outputs.enabled == 'true'
@@ -63,6 +62,13 @@ jobs:
         if: steps.signing.outputs.enabled == 'true'
         working-directory: rust/obinot-diagrams
         run: cargo test --locked
+
+      - name: Build Rust diagram static libraries (iOS)
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: rust/obinot-diagrams
+        run: |
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios
+          cargo build --release --locked --features text-paths --target aarch64-apple-ios-sim
 
       - name: Set up JDK 21
         if: steps.signing.outputs.enabled == 'true'
@@ -104,6 +110,15 @@ jobs:
           echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
           mkdir -p "$HOME/.appstoreconnect/private_keys"
           echo "$APP_STORE_CONNECT_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
+
+      - name: Run shared iOS tests
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          if [ -x "./gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            ./gradlew :shared:iosSimulatorArm64Test --no-daemon
+          else
+            gradle :shared:iosSimulatorArm64Test --no-daemon
+          fi
 
       - name: Generate Xcode project
         if: steps.signing.outputs.enabled == 'true'

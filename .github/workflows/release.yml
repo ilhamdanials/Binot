@@ -22,6 +22,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -112,13 +114,58 @@ jobs:
           name: Obinot-${{ steps.locate.outputs.tag }}
           path: ${{ steps.locate.outputs.apk_path }}
 
+      - name: Fetch iOS unsigned IPA (optional release-assets branch)
+        id: ipa
+        run: |
+          IPA_REL="release-assets/Obinot-${GITHUB_REF_NAME}-ios-unsigned.ipa"
+          IPA_LOCAL="ios-release-assets/Obinot-${GITHUB_REF_NAME}-ios-unsigned.ipa"
+          if git ls-remote --exit-code --heads origin release-ios-assets >/dev/null 2>&1; then
+            git fetch --depth=1 origin release-ios-assets
+            if git cat-file -e "FETCH_HEAD:${IPA_REL}" 2>/dev/null; then
+              mkdir -p ios-release-assets
+              git show "FETCH_HEAD:${IPA_REL}" > "${IPA_LOCAL}"
+              echo "present=true" >> "$GITHUB_OUTPUT"
+              echo "path=${IPA_LOCAL}" >> "$GITHUB_OUTPUT"
+              echo "Attaching iOS IPA: ${IPA_LOCAL}"
+            else
+              echo "present=false" >> "$GITHUB_OUTPUT"
+              echo "No ${IPA_REL} in release-ios-assets; releasing Android only."
+            fi
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No release-ios-assets branch; releasing Android only."
+          fi
+
+      - name: Prepare release metadata
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          VER="${VER%.0}"
+          echo "name=Obinot V${VER}" >> "$GITHUB_OUTPUT"
+          NOTES=".github/release-notes-${TAG}.md"
+          if [ ! -f "$NOTES" ]; then
+            NOTES=".github/release-notes.md"
+          fi
+          if [ -f "$NOTES" ]; then
+            echo "notes=${NOTES}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "release notes: ${NOTES}"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          # name/body intentionally omitted: if you already created the release
-          # in the GitHub UI with your own title + changelog, this step will
-          # leave both untouched and just attach the APK below.
+          name: ${{ steps.meta.outputs.name }}
+          body_path: ${{ steps.meta.outputs.notes }}
           draft: false
           prerelease: false
           files: |
             ${{ steps.locate.outputs.apk_path }}
+
+      - name: Attach iOS unsigned IPA to release
+        if: steps.ipa.outputs.present == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            ${{ steps.ipa.outputs.path }}

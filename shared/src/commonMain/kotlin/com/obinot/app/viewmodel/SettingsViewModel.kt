@@ -43,6 +43,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import com.obinot.app.platform.ioDispatcher
 
 enum class UpdateState { Idle, Checking, Available, Downloading, Downloaded, Error }
 
@@ -255,7 +256,7 @@ class SettingsViewModel(
 
     /** Copia la imagen elegida con el Photo Picker a filesDir/avatar.jpg (offline, sin permisos). */
     fun saveProfileAvatar(context: PlatformContext, uri: PlatformUri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             try {
                 val path = saveAvatarFromUri(context, uri)
                 if (path != null) {
@@ -268,7 +269,7 @@ class SettingsViewModel(
     }
 
     fun clearProfileAvatar(context: PlatformContext) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             deleteAvatarFile(context)
             settingsRepository.saveProfileAvatarPath(null)
         }
@@ -373,7 +374,7 @@ class SettingsViewModel(
     }
 
     fun applyAiPreferencesToAllNotes(onResult: (String) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             try {
                 noteRepository.resetAllSummaries()
                 launch(Dispatchers.Main) { onResult("Preferences applied! Old AI results have been reset.") }
@@ -384,7 +385,7 @@ class SettingsViewModel(
     }
 
     fun exportBackup(context: PlatformContext, uri: PlatformUri, onResult: (String) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             val strings = appStrings(context)
             try {
                 val notes = noteRepository.getAllNotesSync()
@@ -441,7 +442,7 @@ class SettingsViewModel(
     }
 
     fun exportBackupLegacy(context: PlatformContext, uri: PlatformUri, onResult: (String) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             val strings = appStrings(context)
             try {
                 val notes = noteRepository.getAllNotesSync()
@@ -454,7 +455,7 @@ class SettingsViewModel(
     }
 
     fun importBackup(context: PlatformContext, uri: PlatformUri, onResult: (ImportResult) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             val strings = appStrings(context)
             try {
                 val archive = readBackupArchive(context, uri)
@@ -579,7 +580,7 @@ class SettingsViewModel(
     fun checkForUpdate(context: PlatformContext, currentVersion: String) {
         val strings = appStrings(context)
         _updateState.value = UpdateState.Checking
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             try {
                 val release = ProviderHttp.githubLatestRelease()
                 _latestVersionStr.value = release.tag_name
@@ -627,7 +628,7 @@ class SettingsViewModel(
         _updateState.value = UpdateState.Downloading
         _downloadProgress.value = 0
         val version = _latestVersionStr.value
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             val strings = appStrings(context)
             downloadApk(
                 context = context,

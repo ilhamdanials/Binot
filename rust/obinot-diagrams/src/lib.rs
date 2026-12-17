@@ -4,6 +4,8 @@
 //! share the exact same renderer without a WebView or JavaScript runtime.
 
 use mermaid_svg::{Theme, render_with};
+use std::ffi::{CStr, CString};
+use std::os::raw::c_char;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 /// Theme colors supplied by the app. Hex strings like `#RRGGBB`.
@@ -69,6 +71,136 @@ pub fn render_mermaid(code: String, theme: DiagramTheme) -> Result<String, Diagr
         Err(_) => Err(DiagramError::Internal {
             detail: "mermaid renderer panicked".to_string(),
         }),
+    }
+}
+
+/// C ABI mirror of [`DiagramTheme`] for Kotlin/Native cinterop (iOS).
+#[repr(C)]
+pub struct ObinotDiagramTheme {
+    pub background: *const c_char,
+    pub surface: *const c_char,
+    pub text: *const c_char,
+    pub muted_text: *const c_char,
+    pub border: *const c_char,
+    pub accent: *const c_char,
+    pub font_family: *const c_char,
+    pub font_size: f64,
+    pub dark: bool,
+}
+
+/// Flattens SVG `<text>` into vector `<path>` outlines using a bundled font.
+///
+/// Coil 3's SVG decoder on iOS is backed by Skia's SVG DOM, which does not
+/// render `<text>` elements (no font manager is wired up), so diagram labels
+/// disappear. Converting glyphs to paths keeps the SVG fully vector and
+/// self-contained for zooming and works identically on Skia without fonts.
+#[cfg(feature = "text-paths")]
+fn flatten_text_to_paths(svg: &str) -> Result<String, String> {
+    const FONT_DATA: &[u8] = include_bytes!("../assets/DejaVuSans.ttf");
+    const FONT_FAMILY: &str = "DejaVu Sans";
+
+    // mermaid-svg sets font-family="sans-serif" on the root <svg>; map known
+    // generic/Apple families to the embedded font.
+    let normalized = svg
+        .replace(
+            "font-family=\"sans-serif\"",
+            &format!("font-family=\"{FONT_FAMILY}\""),
+        )
+        .replace(
+            "font-family=\"Helvetica\"",
+            &format!("font-family=\"{FONT_FAMILY}\""),
+        );
+    let mut options = usvg::Options::default();
+    options.font_family = FONT_FAMILY.to_string();
+    options.font_size = 14.0;
+
+    let mut fontdb = usvg::fontdb::Database::new();
+    fontdb.load_font_data(FONT_DATA.to_vec());
+    fontdb.set_sans_serif_family(FONT_FAMILY);
+    fontdb.set_serif_family(FONT_FAMILY);
+    fontdb.set_monospace_family(FONT_FAMILY);
+    let font_resolver = usvg::FontdbResolver::new(move || fontdb.clone());
+    let resolvers = usvg::Resolvers {
+        font: &font_resolver,
+        ..usvg::Resolvers::default()
+    };
+
+    let tree = usvg::Tree::from_data(normalized.as_bytes(), &options, &resolvers)
+        .map_err(|err| err.to_string())?;
+    let write_options = usvg::WriteOptions {
+        preserve_text: false,
+        ..usvg::WriteOptions::default()
+    };
+    Ok(tree.to_string(&write_options))
+}
+
+unsafe fn c_string_or(ptr: *const c_char, fallback: &str) -> String {
+    if ptr.is_null() {
+        return fallback.to_string();
+    }
+    match unsafe { CStr::from_ptr(ptr) }.to_str() {
+        Ok(value) if !value.is_empty() => value.to_string(),
+        _ => fallback.to_string(),
+    }
+}
+
+/// Renders a Mermaid diagram and returns a newly allocated UTF-8 SVG string,
+/// or NULL on error. Free the result with [`obinot_free_string`].
+#[unsafe(no_mangle)]
+pub extern "C" fn obinot_render_mermaid(
+    code: *const c_char,
+    theme: *const ObinotDiagramTheme,
+) -> *mut c_char {
+    let rendered = catch_unwind(AssertUnwindSafe(|| -> Option<String> {
+        if code.is_null() {
+            return None;
+        }
+        let code_str = unsafe { CStr::from_ptr(code) }.to_str().ok()?.to_string();
+        let defaults = DiagramTheme::default();
+        let theme_value = if theme.is_null() {
+            defaults
+        } else {
+            let raw = unsafe { &*theme };
+            DiagramTheme {
+                background: unsafe { c_string_or(raw.background, &defaults.background) },
+                surface: unsafe { c_string_or(raw.surface, &defaults.surface) },
+                text: unsafe { c_string_or(raw.text, &defaults.text) },
+                muted_text: unsafe { c_string_or(raw.muted_text, &defaults.muted_text) },
+                border: unsafe { c_string_or(raw.border, &defaults.border) },
+                accent: unsafe { c_string_or(raw.accent, &defaults.accent) },
+                font_family: unsafe { c_string_or(raw.font_family, &defaults.font_family) },
+                font_size: if raw.font_size.is_finite() && raw.font_size > 0.0 {
+                    raw.font_size
+                } else {
+                    defaults.font_size
+                },
+                dark: raw.dark,
+            }
+        };
+        let svg = render_mermaid(code_str, theme_value).ok()?;
+        #[cfg(feature = "text-paths")]
+        let svg = flatten_text_to_paths(&svg).unwrap_or(svg);
+        Some(svg)
+    }));
+
+    let svg = match rendered {
+        Ok(Some(svg)) => svg,
+        _ => return std::ptr::null_mut(),
+    };
+    match CString::new(svg) {
+        Ok(value) => value.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// Frees a string previously returned by [`obinot_render_mermaid`].
+#[unsafe(no_mangle)]
+pub extern "C" fn obinot_free_string(ptr: *mut c_char) {
+    if ptr.is_null() {
+        return;
+    }
+    unsafe {
+        let _ = CString::from_raw(ptr);
     }
 }
 
@@ -451,6 +583,20 @@ mod tests {
     }
 
     #[test]
+    fn c_abi_renders_and_frees() {
+        let code = std::ffi::CString::new("graph TD\n    A --> B").unwrap();
+        let ptr = obinot_render_mermaid(code.as_ptr(), std::ptr::null());
+        assert!(!ptr.is_null(), "C ABI should return an SVG pointer");
+        let svg = unsafe { std::ffi::CStr::from_ptr(ptr) }
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(svg.trim_start().starts_with("<svg"));
+        obinot_free_string(ptr);
+        assert!(obinot_render_mermaid(std::ptr::null(), std::ptr::null()).is_null());
+    }
+
+    #[test]
     fn sequence_diagram_has_no_auto_start_reverse() {
         let svg = render_mermaid(
             "sequenceDiagram\n    Alice->>Bob: Hello\n    Bob-->>Alice: Hi".to_string(),
@@ -459,5 +605,39 @@ mod tests {
         .expect("sequence diagram should render");
         assert!(!svg.contains("auto-start-reverse"));
         assert!(svg.contains("orient=\"auto\""));
+    }
+
+    #[cfg(feature = "text-paths")]
+    #[test]
+    fn c_abi_flattens_text_to_paths_for_ios_skia() {
+        let mut theme = DiagramTheme::default();
+        theme.font_family = "sans-serif".to_string();
+        let code =
+            std::ffi::CString::new("graph TD\n    Inicio -->|Sí!| Decisión\n    Decisión --> Fin")
+                .unwrap();
+        let raw_theme = ObinotDiagramTheme {
+            background: theme.background.as_ptr() as *const c_char,
+            surface: theme.surface.as_ptr() as *const c_char,
+            text: theme.text.as_ptr() as *const c_char,
+            muted_text: theme.muted_text.as_ptr() as *const c_char,
+            border: theme.border.as_ptr() as *const c_char,
+            accent: theme.accent.as_ptr() as *const c_char,
+            font_family: theme.font_family.as_ptr() as *const c_char,
+            font_size: theme.font_size,
+            dark: theme.dark,
+        };
+        let ptr = obinot_render_mermaid(code.as_ptr(), &raw_theme);
+        assert!(!ptr.is_null(), "C ABI should return an SVG pointer");
+        let svg = unsafe { std::ffi::CStr::from_ptr(ptr) }
+            .to_str()
+            .unwrap()
+            .to_string();
+        obinot_free_string(ptr);
+        assert!(
+            !svg.contains("<text"),
+            "text must be converted to paths for iOS Skia rendering"
+        );
+        assert!(svg.contains("<path"), "flattened svg must contain paths");
+        assert!(svg.trim_start().starts_with("<svg"));
     }
 }
