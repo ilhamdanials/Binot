@@ -5,33 +5,37 @@
 ## For Everyone
 
 ### ✨ Highlights
-- **Obinot on iOS.** The full Compose experience now runs on iPhone: onboarding, recording, notes, history, settings, diagrams, backups and sharing — shared with Android from the same codebase.
-- **Liquid glass bars on iOS.** The floating bottom bar, onboarding footer and sheets now actually blur the content behind them, matching Android.
-- **Diagrams with readable labels on iOS.** Mermaid labels are converted to vector outlines in Rust with an embedded font, so text renders crisply (including accents and emoji) and stays sharp when zoomed.
-- **Audio compression works on iOS.** Recordings are re-encoded locally with the target bitrate before upload; long notes stay small.
-- **Cleaner iOS specifics.** iOS follows the system language, the app icon fills the tile properly, status bar contrast follows the theme, and the update card links to GitHub Releases for a manual IPA update.
+- **Mermaid diagrams fixed.** Diagrams that used bidirectional arrows (`A <--> B`) or any marker with `orient="auto-start-reverse"` failed to render on Android (AndroidSVG threw `SVGParseException`). The Rust core now rewrites those markers into equivalents AndroidSVG understands, so they draw correctly.
+- **New app icon and splash.** Refreshed launcher icon (adaptive foreground + monochrome), a transparent splash logo and updated store assets, with the mark centred and scaled to fit Android's adaptive-icon safe zone.
+- **Obinot on iOS (first release).** The same Compose UI now runs on iPhone/iPad from the shared Kotlin Multiplatform codebase. Short version in the iOS section below.
 
 ### 🔧 Improvements
-- **Shared Settings everywhere.** Settings is a real tab on iOS and follows every theme/color style (Duo Mode, Material, AMOLED).
-- **Smoother iOS recording start.** AVAudioSession setup runs off the main path and waveform/timer updates no longer recompose the whole screen.
-- **Native file pickers on iOS.** Importing audio, replacing a note's audio and picking a profile photo all use the system picker.
-- **One-tap updates on Android are unchanged**, while iOS shows the proper unsigned-IPA notice instead of an APK flow.
-- **Removed orphan modules and dead code** (`baselineprofile`, unused file picker dependency).
+- **Shared KMP core.** UI, ViewModels, Room data layer, AI providers, settings and backups moved into `:shared` (`commonMain`) and are used by both Android and iOS; Android keeps all its existing features.
+- **Modernised Android stack:** Coil 3, Ktor + kotlinx.serialization for AI providers (Retrofit/Moshi removed), Room KMP + DataStore KMP, Kotlin 2.4.21.
+- **One picker for everything:** audio import/replace and profile photo picking go through a single platform picker (SAF document picker on Android, system picker on iOS).
+- **Cleaner build:** removed the `baselineprofile` module and unused dependencies (camera, location, logging interceptor, orphan code).
 
 ### 🐛 Bug Fixes
-- Fixed the occasional black background and dark icons on the iOS onboarding screen.
-- Fixed iOS settings opening outside the main navigation and not following the active theme.
-- Fixed iOS audio replace/import getting stuck on the custom Android-style picker sheet.
-- Fixed diagram text missing or garbled on iOS.
-- Fixed the iOS app icon looking too small inside the home screen tile.
+- Fixed Android diagrams failing to render on SVG markers using `orient="auto-start-reverse"` (bidirectional arrows and `marker-start` edges).
+- Fixed the Android splash logo showing an opaque background (black square); it is now transparent and centred.
+- Fixed the Android launcher icon being too large for the adaptive-icon safe zone (it could be clipped by circular masks).
+- Fixed the duplicate `ProfileAvatar` implementations clashing between modules.
+
+### 📱 iOS — first release
+- Full app: onboarding, recording, notes, history, settings, diagrams, backups and sharing.
+- Liquid-glass blur on the floating bar, onboarding footer and sheets; follows the system language (EN/ES/DE); local audio compression; native file pickers.
+- Distributed as an **unsigned IPA** on GitHub Releases — install it with AltStore, SideStore or your sideload tool; updates are manual via the Releases link.
+- Not available yet on iOS: Fast mode, live transcript, background recording service, custom picker sheet and the in-app language override.
 
 ### ⚠️ Good to Know
-- **iOS language** follows the iPhone/iPad system language (English, Spanish, German); the in-app language override remains Android-only.
-- **iOS updates** are distributed as an unsigned IPA on GitHub Releases; install it with AltStore, SideStore or your sideload tool.
-- **iOS-only hidden options:** Fast mode, live transcript, background recording service and the custom picker sheet are not available on iOS yet.
+- **License clarified:** Obinot's own code is now distributed under **Apache-2.0** (`LICENSE`, `NOTICE`); the original Binot code remains **MIT** (`LICENSE-MIT`).
+- **Android one-tap updates are unchanged**; iOS shows the unsigned-IPA notice instead of an APK flow.
 
 ## For Developers
-- **Version:** Android `3.1` / `versionCode 7`; iOS `CFBundleShortVersionString 3.1` / `CFBundleVersion 7`.
-- **iOS build:** signed/unsigned workflows now build Rust with `--features text-paths`; `usvg 0.51` flattens SVG text to paths for Skia/Coil using an embedded DejaVu Sans font.
-- **Platform capabilities** (`PlatformCapabilities.kt` with Android/iOS actuals) drive feature availability so unsupported iOS options stay hidden.
-- **Release assets:** `Obinot-v3.1.0.apk` plus `Obinot-v3.1.0-ios-unsigned.ipa` (built by Codemagic on `mac_mini_m2`).
+- **Versions:** Android `3.1` / `versionCode 7`; iOS `CFBundleShortVersionString 3.1` / `CFBundleVersion 7`.
+- **Layout:** `:shared` KMP module (`commonMain`, `androidMain`, `iosMain`, `androidHostTest`, `iosSimulatorArm64Test`) plus a thin `:app` Android shell (manifest, signing, `cargoNdkBuild`).
+- **Diagrams:** `rust/obinot-diagrams` gained `android_svg_compatible_markers` (splits `auto-start-reverse` markers into an `orient="auto"` marker and a mirrored `-start` copy), a C ABI (`obinot_render_mermaid` / `obinot_free_string`) for iOS cinterop, and an iOS-only `text-paths` Cargo feature (`usvg 0.51` + embedded DejaVu Sans) that flattens `<text>` into `<path>`.
+- **Build:** Android requires JDK 21, SDK API 37 and a Rust toolchain with `cargo-ndk`; iOS builds/tests run on Apple Silicon macOS (Codemagic `mac_mini_m2`, `ios-dev.yml`), targets `iosArm64` and `iosSimulatorArm64` only (Compose Multiplatform 1.13 has no `iosX64` artifacts).
+- **Tests:** `cargo test` (default and `--features text-paths`), `./gradlew :shared:iosSimulatorArm64Test`, and Android host tests under `shared/src/androidHostTest`.
+- **License files:** `LICENSE` (Apache-2.0), `LICENSE-MIT`, `NOTICE`; the Rust crate license changed from MIT to Apache-2.0.
+- **Release assets:** `Obinot-v3.1.0.apk` + `Obinot-v3.1.0-ios-unsigned.ipa`.
